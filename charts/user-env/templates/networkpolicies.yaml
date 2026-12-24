@@ -1,25 +1,27 @@
 {{- /*
-Isolate trainees from each other: pods in a trainee's namespaces only accept traffic from
-the same trainee's namespaces and from the ingress controller. Trainees can still add their
-own (additive) NetworkPolicies for the labs.
+Isolate trainees from each other: deny ingress from namespaces that belong to another trainee.
+This is a deny-only policy without default deny, so the trainee's own NetworkPolicies behave
+exactly like on a plain Kubernetes cluster.
 */}}
-{{- range $suffix := list "" "-quota" "-monitoring" "-dev" "-prod" }}
+{{- range $suffix := list "" "-quota" "-monitoring" "-psa" }}
 ---
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
 metadata:
   name: trainee-isolation
   namespace: {{ $.Values.user }}{{ $suffix }}
 spec:
-  podSelector: {}
-  policyTypes:
-  - Ingress
-  ingress:
-  - from:
-    - namespaceSelector:
-        matchLabels:
-          user: {{ $.Values.user }}
-    - namespaceSelector:
-        matchLabels:
-          kubernetes.io/metadata.name: ingress-haproxy
+  endpointSelector: {}
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingressDeny:
+  - fromEndpoints:
+    - matchExpressions:
+      - key: k8s:io.cilium.k8s.namespace.labels.user
+        operator: Exists
+      - key: k8s:io.cilium.k8s.namespace.labels.user
+        operator: NotIn
+        values:
+        - {{ $.Values.user }}
 {{- end }}
