@@ -145,6 +145,21 @@ Terraform runs on the [runner VM](deliver/runner/README.md) (reachable on 443 on
 
 2. Create the runner from the laptop (`deliver/runner`, see its README). It clones this repository to `~/lab`.
 
+### Per training: everything in one go (laptop)
+
+```bash
+deliver/setup-training.sh
+```
+
+The script asks for the number of trainees, the location (`sin` or `de`), the training (`kubernetes`: webshell without Docker, `kubernetes-security`: with Docker/dind) and optionally a file with the trainee e-mails (otherwise placeholder names). It suggests the number of workers, then:
+
+* creates or updates the runner and copies `lab.env` to it
+* writes `prod.tfvars` and `emails.txt` on the runner and runs `deploy.sh` there (about 30 minutes)
+* copies the account files to `deliver/deploy/current_instance/` and adds the kubectl context `songlaa-training`
+* writes and prints `current_instance/summary.md`: accounts with passwords, websites, runner password, Argo CD admin password, Headlamp token and how to reach the teacher area of the training site (Cloudflare Access, trainer e-mail)
+
+Answers can be preset as env vars (`TRAINEES`, `LOCATION`, `TRAINING`, `EMAILS`, `WORKERS`, `USE_CONTEXT`). The next two sections describe the individual steps.
+
 ### Per training: on the runner
 
 Open a terminal in the runner's code-server (`https://runner.training.cluster.songlaa.com`) or connect via SSH. All paths in this section are on the runner.
