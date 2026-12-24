@@ -9,6 +9,7 @@
 # Usage: deliver/setup-training.sh
 # Answers can be preset with env vars (no prompt then):
 #   TRAINEES=<n> LOCATION=sin|de TRAINING=kubernetes|kubernetes-security
+#   (kubernetes: container + Kubernetes training, webshell with Docker/dind; kubernetes-security: no dind)
 #   EMAILS=<file with one trainee e-mail per line, optional> WORKERS=<n> USE_CONTEXT=y|n
 # Requires ~/.config/songlaa/lab.env (TF_VAR_hcloud_api_token, TF_VAR_cloudflare_api_token,
 # TF_VAR_cloudflare_zone_id, TF_VAR_allowed_source_ips) and the SSH keys of deliver/runner.
@@ -51,10 +52,10 @@ case $LOCATION in
   de | nbg1) location=nbg1 networkzone=eu-central location_name="Nuremberg (nbg1)" ;;
   *) die "unknown location: $LOCATION (sin or de)" ;;
 esac
-ask TRAINING "Training: kubernetes (no Docker in the webshell) or kubernetes-security (with Docker/dind)" kubernetes
+ask TRAINING "Training: kubernetes (container + Kubernetes, with Docker/dind) or kubernetes-security (no Docker)" kubernetes
 case $TRAINING in
-  kubernetes) dind=false training_url=https://kubernetes-training.songlaa.com per_worker=8 ;;
-  kubernetes-security) dind=true training_url=https://kubernetes-security.songlaa.com per_worker=6 ;;
+  kubernetes) dind=true training_url=https://kubernetes-training.songlaa.com per_worker=6 ;;
+  kubernetes-security) dind=false training_url=https://kubernetes-security.songlaa.com per_worker=8 ;;
   *) die "unknown training: $TRAINING (kubernetes or kubernetes-security)" ;;
 esac
 ask EMAILS "File with trainee e-mails, one per line (empty: placeholder names)" ""

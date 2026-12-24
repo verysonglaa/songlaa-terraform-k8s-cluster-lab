@@ -151,7 +151,7 @@ Terraform runs on the [runner VM](deliver/runner/README.md) (reachable on 443 on
 deliver/setup-training.sh
 ```
 
-The script asks for the number of trainees, the location (`sin` or `de`), the training (`kubernetes`: webshell without Docker, `kubernetes-security`: with Docker/dind) and optionally a file with the trainee e-mails (otherwise placeholder names). It suggests the number of workers, then:
+The script asks for the number of trainees, the location (`sin` or `de`), the training (`kubernetes`, the default: container and Kubernetes training, webshell with Docker/dind; `kubernetes-security`: webshell without Docker) and optionally a file with the trainee e-mails (otherwise placeholder names). It suggests the number of workers, then:
 
 * creates or updates the runner and copies `lab.env` to it
 * writes `prod.tfvars` and `emails.txt` on the runner and runs `deploy.sh` there (about 30 minutes)

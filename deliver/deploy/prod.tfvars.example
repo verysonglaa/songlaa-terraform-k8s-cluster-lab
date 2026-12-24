@@ -8,8 +8,9 @@ user-vms-unattached-count   = 0
 user-vms-unattached-enabled = false
 worker_count                = 3 # minimum 3, 1 per 3 students with cpx31
 count-students              = 4 # 1 teacher (user1) + trainees in emails.txt + 1 spare
-dind-rootless               = false # true for security training
-dind-persistence-enabled    = true
+dind-enabled                = true  # Docker in the webshell (container + Kubernetes training), false for the security training
+dind-rootless               = false
+dind-persistence-enabled    = true  # false together with dind-enabled = false
 
 
 # Defaults: Singapore (sin / ap-southeast) with cpx32 controlplanes, cpx42 workers, cpx12 user VMs.
