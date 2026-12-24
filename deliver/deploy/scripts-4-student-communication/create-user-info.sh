@@ -103,6 +103,11 @@ cat >"$teacher" <<EOF
 
 Generated $(date '+%Y-%m-%d %H:%M %Z'). Accounts: $count ($TEACHER_ACCOUNTS teacher, ${#emails[@]} trainees, $((count - TEACHER_ACCOUNTS - ${#emails[@]})) spare), see accounts.csv.
 
+## Lab guides and solutions (trainers only, Cloudflare Access)
+
+- $CONTAINER_TRAINING_URL/teacher/
+- $KUBERNETES_TRAINING_URL/teacher/
+
 ## Argo CD
 
 - https://argocd.$LAB_DOMAIN
