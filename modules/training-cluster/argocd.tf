@@ -3,6 +3,11 @@ resource "kubernetes_namespace_v1" "argocd" {
 
   provider = kubernetes.local
 
+  # Argo CD also manages this namespace (tracking annotation, labels); don't fight over metadata.
+  lifecycle {
+    ignore_changes = [metadata[0].labels, metadata[0].annotations]
+  }
+
   depends_on = [
     null_resource.wait_for_k8s_api
   ]

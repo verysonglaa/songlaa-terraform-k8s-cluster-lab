@@ -99,6 +99,24 @@ The StorageClass `hcloud-volumes` is available. Be aware, `hcloud-volumes` are p
 
 As our Kubernetes Nodes have enough local disk available, we use [longhorn](https://longhorn.io/) as a additional storage solution. The `longhorn` storageclass is set as the default storage class.
 
+#### Kyverno
+
+[Kyverno](https://kyverno.io) (>= 1.20, CEL-based `ValidatingPolicy`/`GeneratingPolicy` only) enforces the trainee rules in `deploy/kyverno-policies`. Trainee namespaces are selected by their `user` label:
+
+* no extra capabilities except `NET_BIND_SERVICE`/`CAP_CHOWN`
+* no tolerations for control plane nodes (including key-less `Exists` tolerations)
+* optional per training: `priviledged-containers.yaml` or `priviledged-containers-exclude-rootless.yaml`
+* `sync-secrets.yaml` clones the wildcard certificate into namespaces labeled `certificate-wildcard=true`, and the Cloudflare token into `external-dns`. This replaces config-syncer.
+
+### Security
+
+* Nodes: the Hetzner firewall only opens NodePorts (needed for the trainings). There is no SSH; cluster traffic (incl. RKE2 joins) uses the private network.
+* Pods outside `kube-system` cannot reach the Hetzner metadata service (`deny-cloud-metadata` CiliumClusterwideNetworkPolicy, installed by RKE2 at bootstrap). The node user_data contains the RKE2 token, and on controlplanes also the Hetzner token and the cluster CA keys. Workers no longer carry the Hetzner token.
+* Trainees are isolated from each other: their namespaces only accept traffic from the same trainee's namespaces and from the ingress controller (`charts/user-env/templates/networkpolicies.yaml`).
+* Argo CD ships its upstream NetworkPolicies (chart >= 10).
+* The Kubernetes API (LB, ports 443/6443) is public but requires the Terraform-generated client certificate.
+* Privileged dind (non-rootless trainings) lets a trainee escape to the node. Use rootless dind plus the matching Kyverno policy when this matters.
+
 ## Training Environment
 
 The training environment contains the following per student/user:
