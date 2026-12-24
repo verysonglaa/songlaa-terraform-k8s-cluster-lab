@@ -59,13 +59,13 @@ module "training-cluster" {
   webshell-rbac-enabled = true
 
   webshell-settings = {
-    version                   = "0.5.21"
-    dind-enabled              = var.dind-enabled
-    dind-image-tag            = "29.10.2-dind${var.dind-rootless ? "-rootless" : ""}"
-    dind-rootless             = var.dind-rootless
-    theia-persistence-enabled = true
-    dind-persistence-enabled  = var.dind-persistence-enabled
-    webshell-rbac-enabled     = true
+    version                  = "0.6.0"
+    dind-enabled             = var.dind-enabled
+    dind-image-tag           = "29.10.2-dind${var.dind-rootless ? "-rootless" : ""}"
+    dind-rootless            = var.dind-rootless
+    ide-persistence-enabled  = true
+    dind-persistence-enabled = var.dind-persistence-enabled
+    webshell-rbac-enabled    = true
 
     dind_resources = {
       limits = {
@@ -78,7 +78,7 @@ module "training-cluster" {
         memory = "100Mi"
       }
     }
-    theia_resources = {
+    ide_resources = {
       requests = {
         cpu    = "500m"
         memory = "1Gi"

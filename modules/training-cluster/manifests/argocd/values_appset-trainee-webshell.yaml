@@ -41,22 +41,18 @@ applicationsets:
                   paths:
                   - path: /
                     pathType: ImplementationSpecific
-                - host: {{traineename}}-webview.${cluster_name}.${cluster_domain}
-                  paths:
-                  - path: /
-                    pathType: ImplementationSpecific
                 tls:
                 - hosts:
                   - {{traineename}}.${cluster_name}.${cluster_domain}
-                  - {{traineename}}-webview.${cluster_name}.${cluster_domain}
                   secretName: songlaa-wildcard
-              theia:
-                webview_url: {{traineename}}-webview.${cluster_name}.${cluster_domain}
+              ide:
                 persistence:
-                  enabled: ${tostring(theia-persistence-enabled)}
+                  enabled: ${tostring(ide-persistence-enabled)}
                   storageclass: longhorn
-                resources: ${jsonencode(theia_resources)}
+                resources: ${jsonencode(ide_resources)}
               dind:
+                # pod network MTU (Cilium on the Hetzner private network)
+                mtu: "1450"
                 image:
                   tag: ${dind-image-tag}
                 enabled: ${tostring(dind-enabled)}
@@ -75,13 +71,13 @@ applicationsets:
                 command:
                 - sh
                 - -c
-                - echo Welcome to the songlaa theia ide > /home/project/welcome && echo Your VM IP is {{ipv4address}}  >> /home/project/welcome && echo You can login to your training VM using ssh -i id-ecdsa {{traineename}}@{{ipv4address}} >> /home/project/welcome && echo {{sshprivatekey}} | base64 -d > /home/project/id-ecdsa && chown 100:101 /home/project/id-ecdsa && chmod 600 /home/project/id-ecdsa
+                - echo Welcome to the songlaa webshell > /home/project/welcome && echo Your VM IP is {{ipv4address}}  >> /home/project/welcome && echo You can login to your training VM using ssh -i id-ecdsa {{traineename}}@{{ipv4address}} >> /home/project/welcome && echo {{sshprivatekey}} | base64 -d > /home/project/id-ecdsa && chown 100:101 /home/project/id-ecdsa && chmod 600 /home/project/id-ecdsa
               %{~ else ~}
               init:
                 command:
                 - sh
                 - -c
-                - echo Welcome to the songlaa theia ide > /home/project/welcome
+                - echo Welcome to the songlaa webshell > /home/project/welcome
               %{~ endif ~}    
         destination:
           server: https://kubernetes.default.svc

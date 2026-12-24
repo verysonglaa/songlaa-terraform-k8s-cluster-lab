@@ -47,26 +47,26 @@ resource "helm_release" "appset-trainee-webshell" {
   values = [
     templatefile("${path.module}/manifests/argocd/values_appset-trainee-webshell.yaml",
       {
-        studentname-prefix        = var.studentname-prefix,
-        location                  = var.location,
-        count-students            = var.count-students,
-        cluster_name              = var.cluster_name,
-        cluster_domain            = var.cluster_domain,
-        passwords_bcrypt          = random_password.student-passwords[*].bcrypt_hash,
-        rbac-enabled              = var.webshell-settings.webshell-rbac-enabled,
-        dind-persistence-enabled  = var.webshell-settings.dind-persistence-enabled,
-        dind-enabled              = var.webshell-settings.dind-enabled,
-        dind-image-tag            = var.webshell-settings.dind-image-tag,
-        dind-rootless             = var.webshell-settings.dind-rootless,
-        theia-persistence-enabled = var.webshell-settings.theia-persistence-enabled
-        user-vm-enabled           = var.user-vms-enabled
-        ipv4-address              = var.user-vms-enabled ? module.student-vms[0].ip-address : []
-        ipv6-address              = var.user-vms-enabled ? module.student-vms[0].ipv6-address : []
-        ssh-keys                  = var.user-vms-enabled ? module.student-vms[0].user-ssh-keys : []
+        studentname-prefix       = var.studentname-prefix,
+        location                 = var.location,
+        count-students           = var.count-students,
+        cluster_name             = var.cluster_name,
+        cluster_domain           = var.cluster_domain,
+        passwords_bcrypt         = random_password.student-passwords[*].bcrypt_hash,
+        rbac-enabled             = var.webshell-settings.webshell-rbac-enabled,
+        dind-persistence-enabled = var.webshell-settings.dind-persistence-enabled,
+        dind-enabled             = var.webshell-settings.dind-enabled,
+        dind-image-tag           = var.webshell-settings.dind-image-tag,
+        dind-rootless            = var.webshell-settings.dind-rootless,
+        ide-persistence-enabled  = var.webshell-settings.ide-persistence-enabled
+        user-vm-enabled          = var.user-vms-enabled
+        ipv4-address             = var.user-vms-enabled ? module.student-vms[0].ip-address : []
+        ipv6-address             = var.user-vms-enabled ? module.student-vms[0].ipv6-address : []
+        ssh-keys                 = var.user-vms-enabled ? module.student-vms[0].user-ssh-keys : []
 
-        dind_resources  = var.webshell-settings.dind_resources
-        theia_resources = var.webshell-settings.theia_resources
-        version         = var.webshell-settings.version
+        dind_resources = var.webshell-settings.dind_resources
+        ide_resources  = var.webshell-settings.ide_resources
+        version        = var.webshell-settings.version
     }),
   ]
 

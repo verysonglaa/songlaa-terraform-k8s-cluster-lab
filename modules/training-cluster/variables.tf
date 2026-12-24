@@ -169,13 +169,13 @@ variable "webshell-rbac-enabled" {
 
 variable "webshell-settings" {
   type = object({
-    version                   = string
-    dind-enabled              = bool
-    dind-image-tag            = string
-    theia-persistence-enabled = bool
-    dind-persistence-enabled  = bool
-    webshell-rbac-enabled     = bool
-    dind-rootless             = bool
+    version                  = string
+    dind-enabled             = bool
+    dind-image-tag           = string
+    ide-persistence-enabled  = bool
+    dind-persistence-enabled = bool
+    webshell-rbac-enabled    = bool
+    dind-rootless            = bool
     dind_resources = object({
       limits = optional(object({
         memory = optional(string, null)
@@ -186,7 +186,7 @@ variable "webshell-settings" {
         cpu    = optional(string, null)
       }))
     })
-    theia_resources = object({
+    ide_resources = object({
       limits = optional(object({
         memory = optional(string, null)
         cpu    = optional(string, null)
@@ -199,13 +199,13 @@ variable "webshell-settings" {
   })
 
   default = {
-    version                   = "0.5.21"
-    dind-enabled              = true
-    dind-image-tag            = "29.10.2-dind-rootless"
-    theia-persistence-enabled = true
-    dind-persistence-enabled  = true
-    webshell-rbac-enabled     = true
-    dind-rootless             = true
+    version                  = "0.6.0"
+    dind-enabled             = true
+    dind-image-tag           = "29.10.2-dind-rootless"
+    ide-persistence-enabled  = true
+    dind-persistence-enabled = true
+    webshell-rbac-enabled    = true
+    dind-rootless            = true
 
     dind_resources = {
       limits = {
@@ -217,7 +217,7 @@ variable "webshell-settings" {
         memory = "100Mi"
       }
     }
-    theia_resources = {
+    ide_resources = {
       requests = {
         cpu    = "750m"
         memory = "1Gi"

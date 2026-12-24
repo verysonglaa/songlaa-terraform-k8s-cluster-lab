@@ -118,7 +118,7 @@ The training environment contains the following per student/user:
 * Credentials
 * All necessary namespaces
 * RBAC to access the namespaces
-* a [Webshell](https://github.com/verysonglaa/webshell-env) per student/user.
+* a [webshell](https://github.com/songlaa/webshell-env) per student/user: VS Code in the browser (code-server) with docker (Docker-in-Docker sidecar), kubectl and other tools. Ports of the trainee's containers are reachable in the browser via `https://userN.<cluster>/proxy/<port>/`.
 
 It is deployed with ArgoCD using ApplicationSets. The ApplicationSets are deployed with Terraform
 
