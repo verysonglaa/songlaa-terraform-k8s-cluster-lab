@@ -145,7 +145,9 @@ Terraform runs on the [runner VM](deliver/runner/README.md) (reachable on 443 on
 
 2. Create the runner from the laptop (`deliver/runner`, see its README). It clones this repository to `~/lab`.
 
-### Per training (on the runner)
+### Per training: on the runner
+
+Open a terminal in the runner's code-server (`https://runner.training.cluster.songlaa.com`) or connect via SSH. All paths in this section are on the runner.
 
 ```bash
 cd ~/lab && git pull
@@ -162,29 +164,47 @@ vi prod.tfvars                                   # count-students, worker_count,
 * checks the tokens and that `count-students` covers 1 teacher account (`user1`) + all trainees + 1 spare account (adjust with `TEACHER_ACCOUNTS` / `SPARE_ACCOUNTS`)
 * runs `terraform apply` and writes the kubeconfig to `~/.kube/training-cluster-config`
 * waits until all Argo CD applications are healthy, the wildcard certificate is issued and all webshells run
-* writes `current_instance/` (only readable by you, not in git):
+* writes `~/lab/deliver/deploy/current_instance/` (only readable by you, not in git):
   * `email-templates.txt`: one e-mail per trainee with webshell credentials, training links and the Headlamp token
-  * `accounts.csv`: all accounts (teacher, trainees, spare)
-  * `teacher.md`: Argo CD admin password, Headlamp token, welcome page access
+  * `accounts.csv`: all accounts (`user,role,name,email,password,webshell,container_training,kubernetes_training`)
+  * `teacher.md`: Argo CD admin password, Headlamp token, welcome page access, links to the teacher areas of the training sites
 
 Re-create the files any time (e.g. after editing `emails.txt`) with `./scripts-4-student-communication/create-user-info.sh`.
 
-### kubectl on the laptop
+Passwords and kubectl on the runner:
 
 ```bash
-deliver/runner/kubeconfig.sh --use   # adds/updates context "songlaa-training" in ~/.kube/config (backup: config.bak)
+cd ~/lab/deliver/deploy
+column -s, -t current_instance/accounts.csv | less -S          # all accounts
+grep '^user3,' current_instance/accounts.csv | cut -d, -f5     # password of user3
+export KUBECONFIG=~/.kube/training-cluster-config
 kubectl get nodes
 ```
 
-The script fetches the kubeconfig from the runner over the 443 tunnel. Your other contexts stay untouched.
+In code-server you can also open the files in the explorer and download them (right-click, *Download*).
 
-### After the training (on the runner)
+### Per training: on your laptop
+
+The laptop reaches the runner only over the 443 tunnel (SSH key of the runner, see `deliver/runner/README.md`). Run the scripts from your local checkout of this repository:
 
 ```bash
-cd ~/lab/deliver/deploy && ./destroy.sh
+deliver/runner/kubeconfig.sh --use     # adds/updates context "songlaa-training" in ~/.kube/config (backup: config.bak)
+kubectl get nodes
+
+deliver/runner/fetch-accounts.sh       # copies current_instance/ from the runner to deliver/deploy/current_instance/
+column -s, -t deliver/deploy/current_instance/accounts.csv | less -S
+grep '^user3,' deliver/deploy/current_instance/accounts.csv | cut -d, -f5
 ```
 
-`destroy.sh` runs `terraform destroy` (if the cluster API hangs, it drops the in-cluster resources from the state and retries) and deletes DNS records left behind by external-dns/cert-manager (`cleanup-dns.sh --dry-run` shows them). On the laptop, remove the context with `deliver/runner/kubeconfig.sh --remove`. Destroy the runner as well if no training is coming up (`deliver/runner`: `terraform destroy`).
+Your other kubectl contexts stay untouched. `deliver/deploy/current_instance/` is not tracked by git; run `fetch-accounts.sh` again after re-creating the files on the runner. Both scripts accept `RUNNER_KEY=<ssh key>` and `RUNNER_IP=<ip>` (if local DNS is stale).
+
+### After the training
+
+```bash
+cd ~/lab/deliver/deploy && ./destroy.sh   # on the runner
+```
+
+`destroy.sh` runs `terraform destroy` (if the cluster API hangs, it drops the in-cluster resources from the state and retries) and deletes DNS records left behind by external-dns/cert-manager (`cleanup-dns.sh --dry-run` shows them). On the laptop, remove the context with `deliver/runner/kubeconfig.sh --remove` and delete `deliver/deploy/current_instance/`. Destroy the runner as well if no training is coming up (`deliver/runner`: `terraform destroy`).
 
 ### Addendum: dedicated trainee VMs (currently not used)
 

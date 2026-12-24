@@ -34,7 +34,7 @@ cloud-init takes about 2 minutes. Its log is `/var/log/runner-setup.log`, and `/
 
 The runner clones this repository to `~/lab` (`git pull` to update). The Terraform state of the cluster, `prod.tfvars` and `current_instance/` live in `~/lab/deliver/deploy` and are not tracked by git. Run `deploy.sh` / `destroy.sh` there (see the main README).
 
-On the laptop, `kubeconfig.sh --use` adds the cluster as kubectl context `songlaa-training`. `sync.sh` copies an uncommitted local working tree to the runner, which is handy while changing the Terraform code.
+On the laptop, `kubeconfig.sh --use` adds the cluster as kubectl context `songlaa-training` and `fetch-accounts.sh` copies `current_instance/` (accounts and passwords) to `deliver/deploy/current_instance/`. `sync.sh` copies an uncommitted local working tree to the runner, which is handy while changing the Terraform code.
 
 ## Installed tools
 
