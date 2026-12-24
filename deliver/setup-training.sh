@@ -8,8 +8,9 @@
 #
 # Usage: deliver/setup-training.sh
 # Answers can be preset with env vars (no prompt then):
-#   TRAINEES=<n> LOCATION=sin|de TRAINING=kubernetes|kubernetes-security
-#   (kubernetes: container + Kubernetes training, webshell with Docker/dind; kubernetes-security: no dind)
+#   TRAINEES=<n> LOCATION=sin|de TRAINING=standard|security
+#   (standard: container + Kubernetes training, security: container security + Kubernetes security;
+#    the webshell always has Docker/dind, rootless for the security training)
 #   EMAILS=<file with one trainee e-mail per line, optional> WORKERS=<n> USE_CONTEXT=y|n
 # Requires ~/.config/songlaa/lab.env (TF_VAR_hcloud_api_token, TF_VAR_cloudflare_api_token,
 # TF_VAR_cloudflare_zone_id, TF_VAR_allowed_source_ips) and the SSH keys of deliver/runner.
@@ -52,12 +53,13 @@ case $LOCATION in
   de | nbg1) location=nbg1 networkzone=eu-central location_name="Nuremberg (nbg1)" ;;
   *) die "unknown location: $LOCATION (sin or de)" ;;
 esac
-ask TRAINING "Training: kubernetes (container + Kubernetes, with Docker/dind) or kubernetes-security (no Docker)" kubernetes
+ask TRAINING "Training: standard (container + Kubernetes) or security (container security + Kubernetes security, rootless Docker)" standard
 case $TRAINING in
-  kubernetes) dind=true training_url=https://kubernetes-training.songlaa.com per_worker=6 ;;
-  kubernetes-security) dind=false training_url=https://kubernetes-security.songlaa.com per_worker=8 ;;
-  *) die "unknown training: $TRAINING (kubernetes or kubernetes-security)" ;;
+  standard) rootless=false container_url=https://container-training.songlaa.com training_url=https://kubernetes-training.songlaa.com ;;
+  security) rootless=true container_url=https://container-security.songlaa.com training_url=https://kubernetes-security.songlaa.com ;;
+  *) die "unknown training: $TRAINING (standard or security)" ;;
 esac
+per_worker=6
 ask EMAILS "File with trainee e-mails, one per line (empty: placeholder names)" ""
 
 emails=()
@@ -77,7 +79,7 @@ ask WORKERS "Worker nodes (cpx42, about $per_worker webshells each)" "$default_w
 cat <<EOF
 
 Summary
-  training:   $TRAINING ($training_url), Docker in webshell: $dind
+  training:   $TRAINING ($container_url, $training_url), rootless Docker: $rootless
   location:   $location_name
   accounts:   $accounts (user1 teacher, $TRAINEES trainees, 1 spare)
   cluster:    3 controlplanes (cpx32), $WORKERS workers (cpx42)
@@ -123,15 +125,15 @@ worker_count                = $WORKERS
 count-students              = $accounts
 location                    = "$location"
 networkzone                 = "$networkzone"
-dind-enabled                = $dind
-dind-rootless               = false
-dind-persistence-enabled    = $dind
+dind-enabled                = true
+dind-rootless               = $rootless
+dind-persistence-enabled    = true
 EOF
 printf '%s\n' "${emails[@]}" | rssh 'umask 077 && cat > ~/lab/deliver/deploy/scripts-4-student-communication/emails.txt'
 
 # --- cluster -----------------------------------------------------------------------------------
 step "cluster: deploy.sh on the runner (output follows)"
-rssh "cd ~/lab/deliver/deploy && KUBERNETES_TRAINING_URL=$training_url ./deploy.sh -y"
+rssh "cd ~/lab/deliver/deploy && CONTAINER_TRAINING_URL=$container_url KUBERNETES_TRAINING_URL=$training_url ./deploy.sh -y"
 
 # --- laptop ------------------------------------------------------------------------------------
 step "laptop: account files and kubectl context"
@@ -158,12 +160,12 @@ code_server_password=$(terraform -chdir="$ROOT/deliver/runner" output -raw code_
   echo
   echo "## Websites"
   echo
-  echo "- Training: $training_url/?n=<user>"
+  echo "- Trainings: $container_url/?n=<user> and $training_url/?n=<user>"
   echo "- Runner (code-server): https://$HOST (password: $code_server_password)"
   echo
   echo "## Teacher site access"
   echo
-  echo "$training_url/teacher/ is protected by Cloudflare Access: log in with your trainer e-mail (one-time PIN)."
+  echo "$container_url/teacher/ and $training_url/teacher/ are protected by Cloudflare Access: log in with your trainer e-mail (one-time PIN)."
   echo
   sed '1,/^Generated/d' "$out/teacher.md"
 } >"$out/summary.md"
