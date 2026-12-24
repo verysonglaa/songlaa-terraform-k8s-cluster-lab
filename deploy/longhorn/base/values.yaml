@@ -1,5 +1,13 @@
+# Longhorn is the only (and default) StorageClass. Hetzner Volumes are not used: max. 16 attached
+# volumes per server is too few for several trainees per worker (2 webshell PVCs + lab PVCs each).
+persistence:
+  defaultClass: true
+  # Training data is short-lived; 2 replicas still survive the loss of one node and save disk/IO.
+  defaultClassReplicaCount: 2
+
 
 defaultSettings:
+  defaultReplicaCount: 2
   deletingConfirmationFlag: "true"
   taintToleration: cattle.io/os=linux:NoSchedule;node-role.kubernetes.io/control-plane=true:NoSchedule
 

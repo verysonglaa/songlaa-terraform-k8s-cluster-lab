@@ -16,7 +16,7 @@ In order to deploy our songlaa Kubernetes Cluster the following steps are necess
    * Hetzner Cloud Controller Manager for the Kubernetes Cluster Networking
 2. Terraform to deploy and then bootstrap ArgoCD using our [training-setup](https://github.com/verysonglaa/training-setup)
 3. ArgoCD to deploy resources student/user resources and other components like
-   * Storage Provisioner (hcloud csi, longhorn)
+   * Storage provisioner (Longhorn)
    * Ingresscontroller
    * Cert-Manager
    * etc
@@ -81,12 +81,6 @@ The following `ClusterIssuer` are available:
 The [Kubernetes Cloud Controller Manager for Hetzner Cloud](https://github.com/hetznercloud/hcloud-cloud-controller-manager) is deployed and allows to provision LoadBalancer based on Services with type `LoadBalancer`.
 The Cloud Controller Manager is also resposible to create all the necessary routes between the Kubernete Nodes. See [Network Support](https://github.com/hetznercloud/hcloud-cloud-controller-manager#networks-support) for details.
 
-#### Hetzner CSI
-
-To provision storage we use [Hetzner CSI Driver](https://github.com/hetznercloud/csi-driver).
-
-The StorageClass `hcloud-volumes` is available. Be aware, `hcloud-volumes` are provisioned at our cloud provider and do cost. Furthermore we have [limits](https://docs.hetzner.com/cloud/volumes/faq/#is-there-a-limit-on-the-number-of-attached-volumes) ou how much storage we can provision or more precise, attache to a VM.
-
 #### Headlamp
 
 [Headlamp](https://headlamp.dev) replaces the archived Kubernetes Dashboard at https://kubedashboard.training.cluster.songlaa.com. Trainees log in with the shared token `kubectl -n headlamp get secret read-only-user-token -o jsonpath='{.data.token}' | base64 -d`. It is bound to the built-in `view` ClusterRole (no Secrets) plus read access to namespaces, nodes, PVs, storage and ingress classes.
@@ -97,7 +91,7 @@ The StorageClass `hcloud-volumes` is available. Be aware, `hcloud-volumes` are p
 
 #### Longhorn
 
-As our Kubernetes Nodes have enough local disk available, we use [longhorn](https://longhorn.io/) as a additional storage solution. The `longhorn` storageclass is set as the default storage class.
+[Longhorn](https://longhorn.io/) provides storage from the local disks of the nodes. `longhorn` is the only default StorageClass (2 replicas per volume). Hetzner Volumes (hcloud CSI) are not used: a server can attach at most 16 volumes, which is too few for several trainees per worker.
 
 #### Kyverno
 

@@ -3,7 +3,6 @@ kind: Kustomization
 resources:
   - cert-manager.yaml
   - haproxy-ingress.yaml
-  - hetzner-csi.yaml
   - kubernetes-secret-generator.yaml
   - longhorn.yaml
   - songlaa.yaml

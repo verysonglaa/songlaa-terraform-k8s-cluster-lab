@@ -34,7 +34,7 @@ write_files:
   owner: root:root
   content: |
     # The Hetzner metadata service exposes the node's user_data (hcloud token, RKE2 token, CA keys).
-    # Only kube-system (hcloud CSI/CCM) may reach it; hostNetwork pods are not affected by this policy.
+    # Only kube-system (hcloud CCM) may reach it; hostNetwork pods are not affected by this policy.
     apiVersion: cilium.io/v2
     kind: CiliumClusterwideNetworkPolicy
     metadata:
