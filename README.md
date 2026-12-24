@@ -28,7 +28,7 @@ Repo Should be public because of argo.
 
 * Create Cloudflare and Hetzner tokens and put them into `~/.config/songlaa/lab.env` as `TF_VAR_*` (see [Usage](#usage))
 * Cluster size: account for ~ 3GB per user in RAM on Host (3 User/8GB), check current Hetzner availability via the API (`/v1/server_types`, `locations[].available`). Default location is Singapore (`sin`).
-* add students e-mails to scripts-4-student-communication/emails.txt
+* Put the trainee e-mails into `deliver/deploy/scripts-4-student-communication/emails.txt` (see [Usage](#usage))
 
 
 Plain Container:
@@ -44,14 +44,14 @@ Kubernetes Intro:
 
 * enable-dind
 * enable docker-rootless
-* apply kyverno policy "privileged containers - exluded images"
+* apply kyverno policy "privileged containers - excluded images"
 
 Kubernetes Security:
 
 * enable-dind
 * apply kyverno policy "privileged containers"
 
-then run deliver/deploy/deploy.sh
+The Kyverno policies are enabled in `deploy/kyverno-policies/kustomization.yaml`. Then run `deliver/deploy/deploy.sh` (see [Usage](#usage)).
 
 ### Components
 
@@ -130,18 +130,65 @@ There is a Welcome page deployed at https://welcome.${cluster_name}.{cluster_dom
 
 Terraform does not need SSH access to the nodes. It generates the cluster CAs itself (`modules/training-cluster/pki.tf`), and RKE2 picks them up on first boot. Terraform then builds the admin kubeconfig from them. The Kubernetes API is reachable on `https://api.training.cluster.songlaa.com:443` (and `:6443`).
 
-When the local network blocks SSH or inspects TLS, run Terraform on the [runner VM](deliver/runner/README.md).
+Terraform runs on the [runner VM](deliver/runner/README.md) (reachable on 443 only, works behind restrictive corporate networks). The Terraform state of the cluster lives there, in `~/lab/deliver/deploy`.
+
+### One-time setup
+
+1. Tokens in `~/.config/songlaa/lab.env` (`chmod 600`, never commit), on the laptop and on the runner:
+
+   ```bash
+   export TF_VAR_hcloud_api_token=...
+   export TF_VAR_cloudflare_api_token=...
+   export TF_VAR_cloudflare_zone_id=...
+   export TF_VAR_allowed_source_ips='["<your egress IP>/32"]'   # who may reach the runner
+   ```
+
+2. Create the runner from the laptop (`deliver/runner`, see its README). It clones this repository to `~/lab`.
+
+### Per training (on the runner)
 
 ```bash
-# ~/.config/songlaa/lab.env (chmod 600, never commit):
-#   export TF_VAR_hcloud_api_token=...
-#   export TF_VAR_cloudflare_api_token=...
-#   export TF_VAR_cloudflare_zone_id=...
-set -a; . ~/.config/songlaa/lab.env; set +a
+cd ~/lab && git pull
 cd deliver/deploy
-cp prod.tfvars.example prod.tfvars   # adjust student count, workers, training type
+cp scripts-4-student-communication/emails.txt.example scripts-4-student-communication/emails.txt
+vi scripts-4-student-communication/emails.txt   # one trainee e-mail per line (firstname.lastname@...)
+cp prod.tfvars.example prod.tfvars               # first time only
+vi prod.tfvars                                   # count-students, worker_count, dind settings
 ./deploy.sh
 ```
+
+`deploy.sh`:
+
+* checks the tokens and that `count-students` covers 1 teacher account (`user1`) + all trainees + 1 spare account (adjust with `TEACHER_ACCOUNTS` / `SPARE_ACCOUNTS`)
+* runs `terraform apply` and writes the kubeconfig to `~/.kube/training-cluster-config`
+* waits until all Argo CD applications are healthy, the wildcard certificate is issued and all webshells run
+* writes `current_instance/` (only readable by you, not in git):
+  * `email-templates.txt`: one e-mail per trainee with webshell credentials, training links and the Headlamp token
+  * `accounts.csv`: all accounts (teacher, trainees, spare)
+  * `teacher.md`: Argo CD admin password, Headlamp token, welcome page access
+
+Re-create the files any time (e.g. after editing `emails.txt`) with `./scripts-4-student-communication/create-user-info.sh`.
+
+### kubectl on the laptop
+
+```bash
+deliver/runner/kubeconfig.sh --use   # adds/updates context "songlaa-training" in ~/.kube/config (backup: config.bak)
+kubectl get nodes
+```
+
+The script fetches the kubeconfig from the runner over the 443 tunnel. Your other contexts stay untouched.
+
+### After the training (on the runner)
+
+```bash
+cd ~/lab/deliver/deploy && ./destroy.sh
+```
+
+`destroy.sh` runs `terraform destroy` (if the cluster API hangs, it drops the in-cluster resources from the state and retries) and deletes DNS records left behind by external-dns/cert-manager (`cleanup-dns.sh --dry-run` shows them). On the laptop, remove the context with `deliver/runner/kubeconfig.sh --remove`. Destroy the runner as well if no training is coming up (`deliver/runner`: `terraform destroy`).
+
+### Addendum: dedicated trainee VMs (currently not used)
+
+The upcoming trainings run without dedicated trainee VMs (`user-vms-enabled = false`, `user-vms-unattached-enabled = false`). The Terraform support is still there (`modules/training-cluster/modules/student-vms`, outputs `student-vm-ips` and `student-vm-ssh-keys`), but the scripts no longer write SSH connection details for them. If a training needs them again, enable the variables in `prod.tfvars` and extend `create-user-info.sh` with the IP and private key per account (from the two outputs above).
 
 ## Troubleshooting
 

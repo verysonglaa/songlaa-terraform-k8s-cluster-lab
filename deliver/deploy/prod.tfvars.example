@@ -3,11 +3,11 @@
 # Tokens come from the environment (TF_VAR_hcloud_api_token, TF_VAR_cloudflare_api_token,
 # TF_VAR_cloudflare_zone_id), e.g. `set -a; . ~/.config/songlaa/lab.env; set +a`.
 # Do not set them here as empty strings, that would override the environment.
-user-vms-enabled            = false # set to true for security training
+user-vms-enabled            = false # dedicated trainee VMs, currently not used (see README)
 user-vms-unattached-count   = 0
 user-vms-unattached-enabled = false
 worker_count                = 3 # minimum 3, 1 per 3 students with cpx31
-count-students              = 2
+count-students              = 4 # 1 teacher (user1) + trainees in emails.txt + 1 spare
 dind-rootless               = false # true for security training
 dind-persistence-enabled    = true
 

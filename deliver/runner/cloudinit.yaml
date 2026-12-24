@@ -127,6 +127,9 @@ write_files:
     # hcloud cli
     curl -fsSL https://github.com/hetznercloud/cli/releases/latest/download/hcloud-linux-amd64.tar.gz | tar -xz -C /usr/local/bin hcloud
 
+    # lab repository (Terraform state, prod.tfvars and current_instance/ stay untracked in this checkout)
+    sudo -u runner git clone https://github.com/verysonglaa/songlaa-terraform-k8s-cluster-lab.git /home/runner/lab
+
     touch /var/lib/runner-setup.done
 
 runcmd:

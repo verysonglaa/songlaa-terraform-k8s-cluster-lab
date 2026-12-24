@@ -1,42 +1,41 @@
-read -p "WARNING! Are you sure you want to DESTROY this cluster? Please make sure kubeconfig points to the right cluster! (y/N): " -n1 confirmation
+#!/usr/bin/env bash
+# Destroy the training cluster and clean up leftover DNS records. Runs on the runner VM.
+#
+# Usage: ./destroy.sh [-y]      -y: no confirmation prompt
+set -euo pipefail
+cd "$(dirname "$0")"
 
-if [[ "$confirmation" != "y" && "$confirmation" != "Y" ]]; then
-    echo "Operation canceled."
-    exit 1
+LAB_ENV=${LAB_ENV:-$HOME/.config/songlaa/lab.env}
+KUBECONFIG_FILE=${KUBECONFIG_FILE:-$HOME/.kube/training-cluster-config}
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+step() { echo; echo "==> $*"; }
+
+[[ ${1:-} == "-y" ]] && YES=true || YES=false
+# shellcheck source=/dev/null
+[[ -f $LAB_ENV ]] && { set -a; . "$LAB_ENV"; set +a; }
+[[ -f prod.tfvars ]] || die "prod.tfvars missing"
+
+servers=$(terraform state list 2>/dev/null | grep -c 'hcloud_server\.' || true)
+((servers > 0)) || echo "No servers in the Terraform state (already destroyed?)."
+if ! $YES; then
+  read -r -p "DESTROY the training cluster ($servers servers)? (y/N): " answer
+  [[ $answer == [yY] ]] || { echo "Canceled."; exit 1; }
 fi
 
-#backup certs for ingress
+step "terraform destroy"
+if ! terraform destroy -input=false -auto-approve -var-file prod.tfvars; then
+  # Usually the Kubernetes API is already gone or hangs (e.g. Argo CD finalizers). The in-cluster
+  # objects disappear with the servers anyway, so forget them and destroy the infrastructure.
+  step "retry without in-cluster resources"
+  k8s=$(terraform state list | grep -E '(helm_release|kubernetes_[a-z_]+)\.' || true)
+  [[ -z $k8s ]] || terraform state rm $k8s
+  terraform destroy -input=false -auto-approve -var-file prod.tfvars
+fi
 
-export KUBECONFIG=~/.kube/training-cluster-config
+step "cleaning up DNS records left by external-dns / cert-manager"
+./scripts-4-student-communication/cleanup-dns.sh
 
-kubectl -n cert-manager get secret letsencrypt-prod -o yaml   > letsencrypt-prod.yaml
-
-
-kubectl patch applications.argoproj.io applications -n argocd --type merge -p '{"spec": {"syncPolicy": {"automated": null}}}'  
-kubectl -n argocd delete application haproxy-ingress  
-kubectl -n argocd delete application applications   
-kubectl delete ns ingress-haproxy --ignore-not-found=true  
-
-# Wait for DNS Record to be cleaned up
-sleep 120
-kubectl -n argocd delete applicationsets --all   || true
-kubectl -n argocd delete application --all   || true
-
-kubectl delete  validatingwebhookconfigurations.admissionregistration.k8s.io kyverno-resource-validating-webhook-cfg --ignore-not-found=true
-kubectl delete  validatingwebhookconfigurations.admissionregistration.k8s.io kyverno-policy-validating-webhook-cfg --ignore-not-found=true
-
-
-echo "Destroying cluster with terraform"
-
-terraform destroy --auto-approve --var-file prod.tfvars
-
-#destroyin mostly fails because of kyverno webhook, just do it again
-kubectl delete  validatingwebhookconfigurations.admissionregistration.k8s.io kyverno-resource-validating-webhook-cfg --ignore-not-found=true
-kubectl delete  validatingwebhookconfigurations.admissionregistration.k8s.io kyverno-policy-validating-webhook-cfg --ignore-not-found=true
-
-
-echo "Destroying cluster with terraform"
-
-kubectl -n cert-manager delete pods --all --force --grace-period=0
-
-terraform destroy --auto-approve --var-file prod.tfvars
+rm -f "$KUBECONFIG_FILE"
+echo
+echo "Cluster destroyed. Remove the laptop context with: deliver/runner/kubeconfig.sh --remove"

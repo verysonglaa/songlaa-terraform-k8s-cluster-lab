@@ -30,6 +30,12 @@ cloud-init takes about 2 minutes. Its log is `/var/log/runner-setup.log`, and `/
 * Browser: <https://runner.training.cluster.songlaa.com>
 * SSH or VS Code Remote-SSH: `ssh songlaa-runner`, using the `ssh_config` output, which relies on an `openssl s_client` ProxyCommand
 
+## Working on the runner
+
+The runner clones this repository to `~/lab` (`git pull` to update). The Terraform state of the cluster, `prod.tfvars` and `current_instance/` live in `~/lab/deliver/deploy` and are not tracked by git. Run `deploy.sh` / `destroy.sh` there (see the main README).
+
+On the laptop, `kubeconfig.sh --use` adds the cluster as kubectl context `songlaa-training`. `sync.sh` copies an uncommitted local working tree to the runner, which is handy while changing the Terraform code.
+
 ## Installed tools
 
 terraform, kubectl, helm, hcloud, git and jq.

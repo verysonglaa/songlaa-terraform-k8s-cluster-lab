@@ -1,111 +1,134 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Write trainee credentials, e-mail templates and the teacher sheet to current_instance/.
+# Called by deploy.sh; can be re-run any time (e.g. after editing emails.txt) from deliver/deploy:
+#   ./scripts-4-student-communication/create-user-info.sh
+set -euo pipefail
 
-# This script reads a list of email addresses from a file and generates personalized email templates
+EMAIL_LIST=${EMAIL_LIST:-scripts-4-student-communication/emails.txt}
+TEACHER_ACCOUNTS=${TEACHER_ACCOUNTS:-1}
+OUT_DIR=${OUT_DIR:-current_instance}
+KUBECONFIG=${KUBECONFIG:-$HOME/.kube/training-cluster-config}
+export KUBECONFIG
 
+LAB_DOMAIN=${LAB_DOMAIN:-training.cluster.songlaa.com}
+CONTAINER_TRAINING_URL=${CONTAINER_TRAINING_URL:-https://container-training.songlaa.com}
+KUBERNETES_TRAINING_URL=${KUBERNETES_TRAINING_URL:-https://kubernetes-training.songlaa.com}
+SLIDES=${SLIDES:-"Container: tbd
+Kubernetes: tbd"}
+SIGNATURE=${SIGNATURE:-"Gabriel & Philipp"}
 
-# get absolute path of the script
-SCRIPT_DIR=$(dirname "$(realpath "$0")")
+die() { echo "ERROR: $*" >&2; exit 1; }
+[[ -f $EMAIL_LIST ]] || die "$EMAIL_LIST not found"
 
-OUTPUT_FILE="./current_instance/.email-templates.txt"
-OUTPUT_LIST="./current_instance/.links.csv"
-OUTPUT_LIST_HUMANREADABLE="./current_instance/.links_human_readable.csv"
+count=$(terraform output -raw count-students)
+prefix=$(terraform output -raw studentname-prefix)
+passwords=$(terraform output -json student-passwords | jq -r '.[].result')
+mapfile -t pw <<<"$passwords"
+((${#pw[@]} == count)) || die "expected $count passwords from terraform output, got ${#pw[@]}"
 
-EMAIL_LIST="$SCRIPT_DIR/emails.txt"
-students=$(wc -l < "$EMAIL_LIST")
-training_course="https://container-training.songlaa.com"
-lab_environment="training.cluster.songlaa.com"
-slides=""
-TOKEN=$(kubectl -n headlamp get secrets read-only-user-token -o jsonpath="{.data.token}" | base64 --decode)
+headlamp_token=$(kubectl -n headlamp get secret read-only-user-token -o jsonpath='{.data.token}' | base64 -d)
+welcome_token=$(kubectl -n welcome get secret token -o jsonpath='{.data.token}' | base64 -d)
+argocd_password=$(terraform output -raw argocd-admin-password)
 
-# add 3 teacher accounts to the student count
-# implement spare accounts, start with offset (include teacher accounts in the offset)
-spare_accounts=2 # 2 means 1 teacher account + 0 spare accounts (user1 is teacher)
-students=$((students + spare_accounts))
-# Start the user at offset:
-line=$spare_accounts
+mapfile -t emails < <(grep '@' "$EMAIL_LIST" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+((TEACHER_ACCOUNTS + ${#emails[@]} <= count)) ||
+  die "${#emails[@]} trainees + $TEACHER_ACCOUNTS teacher accounts > count-students ($count)"
 
-# Clear the output file if it exists
-echo "" > "$OUTPUT_FILE"
+capitalize() { local w=$1; echo "${w^}"; }
+name_from_email() { # john.doe@x -> John Doe, j-p.de.vries@x -> J-p De Vries
+  local local_part=${1%%@*} out="" part
+  IFS='.' read -r -a parts <<<"$local_part"
+  for part in "${parts[@]}"; do out+="$(capitalize "$part") "; done
+  echo "${out% }"
+}
 
+umask 077
+mkdir -p "$OUT_DIR"
+csv=$OUT_DIR/accounts.csv
+mails=$OUT_DIR/email-templates.txt
+teacher=$OUT_DIR/teacher.md
 
-# Read the file line by line
-while IFS= read -r email; do
-  # Extract prename and name from the email
-  prename=$(echo "$email" | cut -d '@' -f 1 | cut -d '.' -f 1)
-  name=$(echo "$email" | cut -d '@' -f 1 | cut -d '.' -f 2)
+echo "user,role,name,email,password,webshell,container_training,kubernetes_training" >"$csv"
+: >"$mails"
 
-  # Export or assign variables for each line
-  eval "prename$line=\"$prename\""
-  eval "name$line=\"$name\""
-  eval "email$line=\"$email\""
-  eval "user$line=\"$prename $name <$email>\""
-  pwd=$(kubectl -n user$line get secrets acend-userconfig -o jsonpath="{.data.password}" | base64 --decode)
+for ((i = 1; i <= count; i++)); do
+  user="$prefix$i"
+  password=${pw[i - 1]}
+  webshell="https://$user:$password@$user.$LAB_DOMAIN"
+  container="$CONTAINER_TRAINING_URL?n=$user"
+  kubernetes="$KUBERNETES_TRAINING_URL?n=$user"
+  email="" name="" role="spare"
+  if ((i <= TEACHER_ACCOUNTS)); then
+    role="teacher"
+  elif ((i - TEACHER_ACCOUNTS <= ${#emails[@]})); then
+    role="trainee"
+    email=${emails[i - TEACHER_ACCOUNTS - 1]}
+    name=$(name_from_email "$email")
+  fi
+  echo "$user,$role,$name,$email,$password,$webshell,$container,$kubernetes" >>"$csv"
 
-  cat >> "$OUTPUT_FILE" <<EOF
-
+  [[ $role == trainee ]] || continue
+  cat >>"$mails" <<EOF
 --------------------------------------------------------------------------------
+To: $name <$email>
+Subject: Container and Kubernetes Training Information for $name
 
-Subject: Container and Kubernetes Training Information for ${prename^} ${name^}
-E-mail: $email
-
-Hi ${prename^} ${name^},
+Hi $name,
 
 Welcome to your Container and Kubernetes Training. You can access your personal course materials at:
 
-Container Training: $training_course?n=user$line
-Kubernetes Training: https://kubernetes-training.songlaa.com?n=user$line
+Container Training:  $container
+Kubernetes Training: $kubernetes
 
-The personalized training environment is pre-configured with all necessary tools and resources to help you get the most out of the training:
-https://user$line:$pwd@user$line.$lab_environment
-User: user$line
-Password: $pwd
+The personalized training environment is pre-configured with all necessary tools:
+$webshell
+User: $user
+Password: $password
 
+Headlamp (read-only Kubernetes UI): https://kubedashboard.$LAB_DOMAIN
+Token: $headlamp_token
 
 The slides used during the training are available here:
-
-Container:  tbd
-Kubernetes: tbd
+$SLIDES
 
 We wish you a great training!
 
-Gabriel & Philipp
+$SIGNATURE
 
 EOF
-
-  echo "" >> "$OUTPUT_FILE" # optional: add an empty line between messages
-
-  # Increment line counter
-  ((line++))
-done < "$EMAIL_LIST"
-
-
-echo "generate ssh connection info for students:"
-
-for ((i=0; i<=$students; i++)); do
-
-    user="user"$((i+1))
-    echo $i >> .ssh-connection.txt
-    terraform output -json student-vm-ssh-keys | jq -r .[$i].private_key_openssh >> .ssh-connection.txt
-    echo "ssh -i $user.pem $user@$(terraform output -json student-vm-ips | jq -r .[$i]) " >> .ssh-connection.txt
-    echo >> .ssh-connection.txt
-    echo "token:" >> ./current_instance/.ssh-connection.txt
-    echo "$(kubectl -n headlamp get secrets read-only-user-token -o jsonpath="{.data.token}" | base64 --decode)" >> ./current_instance/.ssh-connection.txt
-    echo "---------------------------------" >> ./current_instance/.ssh-connection.txt
 done
 
+cat >"$teacher" <<EOF
+# Training cluster $LAB_DOMAIN
 
-echo "generate link list for students:"
+Generated $(date '+%Y-%m-%d %H:%M %Z'). Accounts: $count ($TEACHER_ACCOUNTS teacher, ${#emails[@]} trainees, $((count - TEACHER_ACCOUNTS - ${#emails[@]})) spare), see accounts.csv.
 
-echo "" > "$OUTPUT_LIST" 
-echo -e "User \t Link \t Username \t Password \t Container Training \t Kubernetes Training" > "$OUTPUT_LIST_HUMANREADABLE"
-for ((i=0; i<=$students; i++)); do
+## Argo CD
 
-    export user="user"$((i+1))
-    pwd=$(kubectl -n $user get secrets acend-userconfig -o jsonpath="{.data.password}" | base64 --decode)
-    echo "https://$user:$pwd@$user.$lab_environment,$user,$pwd,https://container-training.songlaa.com?n=$user,https://kubernetes-training.songlaa.com?n=$user" >> $OUTPUT_LIST
-    echo -e "$user \t https://$user:$pwd@$user.$lab_environment \t $user \t $pwd \t https://container-training.songlaa.com?n=$user \t https://kubernetes-training.songlaa.com?n=$user" >> $OUTPUT_LIST_HUMANREADABLE
+- https://argocd.$LAB_DOMAIN
+- user: admin
+- password: $argocd_password
 
-done
+## Headlamp (read-only, no Secrets)
 
-echo "Done. Generated ./current_instance/.email-templates.txt and ./current_instance/.ssh-connection.txt"
-echo "Generated link list in ./current_instance/.links.csv"
+- https://kubedashboard.$LAB_DOMAIN
+- token: $headlamp_token
+
+## Welcome page
+
+The teacher view (all accounts with passwords, lab progress) is only reachable through kubectl:
+
+    kubectl -n welcome port-forward svc/welcome 8080:80
+    # open http://localhost:8080/teacher
+
+The trainee view https://welcome.$LAB_DOMAIN/?token=$welcome_token lists ALL accounts with their
+passwords, so trainees can pick one. Only share this token if accounts are handed out in the room,
+not when trainees receive personal e-mails.
+
+## kubectl
+
+- runner: export KUBECONFIG=$KUBECONFIG
+- laptop: deliver/runner/kubeconfig.sh --use   (context songlaa-training)
+EOF
+
+echo "Wrote $csv, $mails ($((${#emails[@]})) e-mails), $teacher"
