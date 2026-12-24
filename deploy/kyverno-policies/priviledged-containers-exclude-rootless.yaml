@@ -1,44 +1,29 @@
----
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+# Optional, enable per training in kustomization.yaml (see README). Allows privileged rootless dind only.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: disallow-privileged-containers
   annotations:
-    policies.kyverno.io/title: Disallow Privileged Containers
-    policies.kyverno.io/category: Pod Security Standards (Baseline)
-    policies.kyverno.io/severity: medium
-    policies.kyverno.io/subject: Pod
-    kyverno.io/kyverno-version: 1.6.0
-    kyverno.io/kubernetes-version: "1.22-1.23"
-    policies.kyverno.io/description: >-
-      Privileged mode disables most security mechanisms and must not be allowed. This policy
-      ensures Pods do not call for privileged mode.      
+    policies.kyverno.io/title: Disallow Privileged Containers (except rootless dind)
 spec:
-  validationFailureAction: Enforce
-  background: true
-  rules:
-    - name: privileged-containers
-      match:
-        any:
-        - resources:
-            kinds:
-              - Pod
-            namespaces:
-              - "user*"
-      validate:
-        message: >-
-          Privileged mode is disallowed.       
-        foreach:
-        - list: "request.object.spec.[ephemeralContainers, initContainers, containers][]"
-          deny:
-            conditions:
-              all:
-              - key: "{{ element.securityContext.privileged || `false` }}"
-                operator: Equals
-                value: true
-              - key: "{{ element.image }}"
-                operator: NotEquals
-                value: "docker.io/docker:*dind-rootless*"
-              - key: "{{ element.image }}"
-                operator: NotEquals
-                value: "docker:*dind-rootless*"
+  validationActions: [Deny]
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+      - key: user
+        operator: Exists
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [pods]
+  variables:
+  - name: containers
+    expression: >-
+      object.spec.containers + object.spec.?initContainers.orValue([]) + object.spec.?ephemeralContainers.orValue([])
+  validations:
+  - expression: >-
+      variables.containers.all(c,
+        !c.?securityContext.?privileged.orValue(false) ||
+        c.image.matches('^(docker\\.io/)?(library/)?docker:[^/]*dind-rootless[^/]*$'))
+    message: Privileged mode is disallowed, except for the rootless docker dind image.
