@@ -210,8 +210,8 @@ write_files:
     server: https://${lb_address}:9345
     %{ endif }
     cni: cilium
-    disable:
-    - rke2-ingress-nginx
+    # HAProxy ingress is deployed by Argo CD; RKE2 >= 1.36 would install Traefik by default
+    ingress-controller: none
     disable-cloud-controller: true
     disable-kube-proxy: true
     cloud-provider-name: external

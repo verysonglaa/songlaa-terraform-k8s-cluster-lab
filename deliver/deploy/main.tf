@@ -37,7 +37,9 @@ module "training-cluster" {
   # SSH Public keys deployed on the VM's for SSH access
   extra_ssh_keys = local.ssh_keys
 
-  cluster_admin = ["user1"]
+  # Accounts whose webshell gets cluster-admin. Keep empty: teachers use the admin kubeconfig
+  # (runner / deliver/runner/kubeconfig.sh), and webshell credentials are shared with trainees.
+  cluster_admin = []
 
   location    = var.location
   networkzone = var.networkzone # must be compatible with the location (ap-southeast for sin )

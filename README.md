@@ -59,9 +59,7 @@ The Kyverno policies are enabled in `deploy/kyverno-policies/kustomization.yaml`
 
 ArgoCD is used to deploy components (e.g.) onto the cluster. ArgoCD is also used for the training itself.
 
-There is a local `admin` account. The password can be extracted with `terraform output argocd-admin-password`
-
-Each student/user also get a local account.
+There is only the local `admin` account (password: `terraform output -raw argocd-admin-password`, also in `current_instance/teacher.md`). Trainees have no Argo CD accounts: anyone who can create applications in the `default` project can deploy cluster-scoped resources and is effectively cluster-admin.
 
 #### external-dns
 
@@ -106,6 +104,8 @@ The Cloud Controller Manager is also resposible to create all the necessary rout
 
 * Nodes: the Hetzner firewall only opens NodePorts (needed for the trainings). There is no SSH; cluster traffic (incl. RKE2 joins) uses the private network.
 * Pods outside `kube-system` cannot reach the Hetzner metadata service (`deny-cloud-metadata` CiliumClusterwideNetworkPolicy, installed by RKE2 at bootstrap). The node user_data contains the RKE2 token, and on controlplanes also the Hetzner token and the cluster CA keys. Workers no longer carry the Hetzner token.
+* Trainee webshells have no cluster-wide permissions (`cluster_admin = []` in `deliver/deploy/main.tf`, also for the teacher account `user1`); teachers use the admin kubeconfig. Trainees have no Argo CD accounts.
+* RKE2 installs no ingress controller of its own (`ingress-controller: none`, RKE2 >= 1.36 would add Traefik as a second default IngressClass); HAProxy ingress is the only one.
 * Trainees are isolated from each other: their namespaces only accept traffic from the same trainee's namespaces and from the ingress controller (`charts/user-env/templates/networkpolicies.yaml`).
 * Argo CD ships its upstream NetworkPolicies (chart >= 10).
 * The Kubernetes API (LB, ports 443/6443) is public but requires the Terraform-generated client certificate.
