@@ -199,7 +199,7 @@ variable "webshell-settings" {
   })
 
   default = {
-    version                  = "0.6.0"
+    version                  = "0.6.1"
     dind-enabled             = true
     dind-image-tag           = "29.10.2-dind-rootless"
     ide-persistence-enabled  = true

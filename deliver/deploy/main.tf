@@ -59,7 +59,7 @@ module "training-cluster" {
   webshell-rbac-enabled = true
 
   webshell-settings = {
-    version                  = "0.6.0"
+    version                  = "0.6.1"
     dind-enabled             = var.dind-enabled
     dind-image-tag           = "29.10.2-dind${var.dind-rootless ? "-rootless" : ""}"
     dind-rootless            = var.dind-rootless
