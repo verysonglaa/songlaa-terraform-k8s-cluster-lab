@@ -43,14 +43,14 @@ variable "worker_count" {
 
 variable "location" {
   type        = string
-  default     = "nbg1"
-  description = "Hetzner location nbg1 as default, sin for Singapore"
+  default     = "sin"
+  description = "Hetzner location: sin (Singapore) as default, nbg1 for Nuremberg"
 }
 
 variable "networkzone" {
   type        = string
-  default     = "eu-central" # must be compatible with the location (eu-central for nbg1 )
-  description = "Hetzner networkzone eu-central as default, ap-southeast for Singapore"
+  default     = "ap-southeast" # must match the location (eu-central for nbg1)
+  description = "Hetzner networkzone: ap-southeast for Singapore, eu-central for nbg1"
 }
 
 variable "dind-rootless" {
@@ -73,18 +73,18 @@ variable "dind-persistence-enabled" {
 
 variable "controlplane_type" {
   type        = string
-  default     = "cx33" #cx33 4cpu/8gbRAM use cpx32 in singapore
+  default     = "cpx32" # 4 vCPU/8 GB, available in sin and nbg1
   description = "machine type to use for the controlplanes"
 }
 
 variable "worker_type" {
   type        = string
-  default     = "cx43" #cx43 4cpu/16gbRAM use cpx42 in singapore
+  default     = "cpx42" # 8 vCPU/16 GB, available in sin and nbg1
   description = "machine type to use for the worker"
 }
 
 variable "user_vm_node_type" {
   type        = string
-  default     = "cx23" #cx23 2cpu/4 GB use cpx12 in singapore
+  default     = "cpx12" # 1 vCPU/2 GB, available in sin and nbg1
   description = "machine type to use for the vm"
 }

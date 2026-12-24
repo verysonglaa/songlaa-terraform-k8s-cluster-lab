@@ -22,6 +22,37 @@ runcmd:
 - /opt/rke2/run_rke2.sh
 - rm /opt/rke2/run_rke2.sh
 write_files:
+%{ for path, pem in tls_files ~}
+- path: /var/lib/rancher/rke2/server/tls/${path}
+  permissions: "0600"
+  owner: root:root
+  encoding: b64
+  content: ${base64encode(pem)}
+%{ endfor ~}
+- path: /var/lib/rancher/rke2/server/manifests/deny-cloud-metadata.yaml
+  permissions: "0600"
+  owner: root:root
+  content: |
+    # The Hetzner metadata service exposes the node's user_data (hcloud token, RKE2 token, CA keys).
+    # Only kube-system (hcloud CSI/CCM) may reach it; hostNetwork pods are not affected by this policy.
+    apiVersion: cilium.io/v2
+    kind: CiliumClusterwideNetworkPolicy
+    metadata:
+      name: deny-cloud-metadata
+    spec:
+      description: Block access to the Hetzner metadata service for all pods outside kube-system
+      endpointSelector:
+        matchExpressions:
+        - key: k8s:io.kubernetes.pod.namespace
+          operator: NotIn
+          values:
+          - kube-system
+      enableDefaultDeny:
+        egress: false
+        ingress: false
+      egressDeny:
+      - toCIDR:
+        - 169.254.169.254/32
 - path: /var/lib/rancher/rke2/server/manifests/hcloud-secret.yaml
   permissions: "0600"
   owner: root:root
@@ -60,7 +91,7 @@ write_files:
       targetNamespace: kube-system
       repo: https://charts.hetzner.cloud
       bootstrap: true
-      version: v1.23.0
+      version: 1.39.3
       valuesContent: |-
         env:
           HCLOUD_LOAD_BALANCERS_LOCATION: 
@@ -199,6 +230,21 @@ write_files:
   owner: root:root
   content: |
     #!/bin/bash
+    # cloud-init >= 26 on the Hetzner Ubuntu image no longer configures the private network NIC
+    # (it stays DOWN), so configure it explicitly via netplan + DHCP using the MAC from the metadata.
+    while true; do
+      PRIV_MAC=$(curl -s http://169.254.169.254/hetzner/v1/metadata/private-networks | awk '/mac_address:/{print $2; exit}')
+      [[ -n $PRIV_MAC ]] && break
+      echo "No private network in metadata yet. Retrying..."
+      sleep 2
+    done
+    printf 'network:\n  version: 2\n  ethernets:\n    hcloud-private:\n      match:\n        macaddress: "%s"\n      dhcp4: true\n' "$PRIV_MAC" > /etc/netplan/60-hcloud-private.yaml
+    chmod 600 /etc/netplan/60-hcloud-private.yaml
+    netplan apply
+    until ip -4 -o addr show | grep -v -E ' (lo|eth0) ' | grep -q 'inet 10\.'; do
+      echo "Waiting for private IP on interface..."
+      sleep 2
+    done
     %{ if controlplane_index != 0 }
     function num_healthy {
       jq -r '[.load_balancer.targets | .[] | select(.label_selector.selector == "cluster=${clustername},controlplane=true") | .targets | .[] | select(.health_status | all(.status == "healthy"))] | length'

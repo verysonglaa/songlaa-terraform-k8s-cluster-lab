@@ -48,6 +48,9 @@ module "student-vms" {
   student-passwords  = random_password.student-passwords
   studentname-prefix = var.studentname-prefix
 
+  location  = var.location
+  node_type = var.user_vm_node_type
+
   count = local.vms-enabled
 
 }
@@ -62,6 +65,7 @@ module "student-vms-unattached" {
   studentname-prefix = var.studentname-prefix
 
   count     = local.vms-unattached-enabled
+  location  = var.location
   node_type = var.user_vm_node_type
 
 }

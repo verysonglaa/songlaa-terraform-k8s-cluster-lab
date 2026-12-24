@@ -2,7 +2,6 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - cert-manager.yaml
-  - config-syncer.yaml
   - haproxy-ingress.yaml
   - hetzner-csi.yaml
   - kubernetes-secret-generator.yaml
@@ -12,4 +11,4 @@ resources:
   - external-dns.yaml
   - kyverno.yaml
   - cilium-clusterrole.yaml
-  - kubernetes-dashboard.yaml
+  - headlamp.yaml

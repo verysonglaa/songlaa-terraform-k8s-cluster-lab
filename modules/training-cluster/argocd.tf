@@ -1,10 +1,10 @@
 
-resource "kubernetes_namespace" "argocd" {
+resource "kubernetes_namespace_v1" "argocd" {
 
   provider = kubernetes.local
 
   depends_on = [
-    ssh_resource.getkubeconfig
+    null_resource.wait_for_k8s_api
   ]
 
   metadata {
@@ -28,42 +28,42 @@ resource "helm_release" "argocd" {
   name        = "argocd"
   repository  = "https://argoproj.github.io/argo-helm"
   chart       = "argo-cd"
-  namespace   = kubernetes_namespace.argocd.metadata.0.name
-  version     = "9.5.11"
+  namespace   = kubernetes_namespace_v1.argocd.metadata.0.name
+  version     = "10.20.13"
   wait        = true
   max_history = 2
 
-set = [
-  {
-    name  = "global.domain"
-    value = "argocd.${var.cluster_name}.${var.cluster_domain}"
-  },
+  set = [
+    {
+      name  = "global.domain"
+      value = "argocd.${var.cluster_name}.${var.cluster_domain}"
+    },
 
-  {
-    name  = "configs.secret.argocdServerAdminPassword"
-    value = random_password.argocd-admin-password.bcrypt_hash
-  },
+    {
+      name  = "configs.secret.argocdServerAdminPassword"
+      value = random_password.argocd-admin-password.bcrypt_hash
+    },
 
-  {
-    name  = "server.ingress.hostname"
-    value = "argocd.${var.cluster_name}.${var.cluster_domain}"
-  },
+    {
+      name  = "server.ingress.hostname"
+      value = "argocd.${var.cluster_name}.${var.cluster_domain}"
+    },
 
-  {
-    name  = "server.ingress.extraTls[0].hosts[0]"
-    value = "argocd.${var.cluster_name}.${var.cluster_domain}"
-  },
+    {
+      name  = "server.ingress.extraTls[0].hosts[0]"
+      value = "argocd.${var.cluster_name}.${var.cluster_domain}"
+    },
 
-  {
-    name  = "server.ingressGrpc.hostname"
-    value = "argocd-grpc.${var.cluster_name}.${var.cluster_domain}"
-  },
+    {
+      name  = "server.ingressGrpc.hostname"
+      value = "argocd-grpc.${var.cluster_name}.${var.cluster_domain}"
+    },
 
-  {
-    name  = "server.ingressGrpc.extraTls[0].hosts[0]"
-    value = "argocd-grpc.${var.cluster_name}.${var.cluster_domain}"
-  }
-]
+    {
+      name  = "server.ingressGrpc.extraTls[0].hosts[0]"
+      value = "argocd-grpc.${var.cluster_name}.${var.cluster_domain}"
+    }
+  ]
   values = [
     templatefile("${path.module}/manifests/argocd/values_account_student.yaml", { studentname-prefix = var.studentname-prefix, count-students = var.count-students, password_bcrypts = random_password.student-passwords[*].bcrypt_hash }),
     templatefile("${path.module}/manifests/argocd/values_rbacConfig_policy.yaml", { studentname-prefix = var.studentname-prefix, count-students = var.count-students, cluster_admin = var.cluster_admin }),
@@ -81,8 +81,8 @@ resource "helm_release" "argocd-applications" {
   name       = "argocd-applications"
   repository = "https://argoproj.github.io/argo-helm"
   chart      = "argocd-apps"
-  namespace  = kubernetes_namespace.argocd.metadata.0.name
-  version    = "2.0.4"
+  namespace  = kubernetes_namespace_v1.argocd.metadata.0.name
+  version    = "2.0.10"
 
   values = [
     templatefile("${path.module}/manifests/argocd/applications/base/applications.yaml", {
@@ -106,21 +106,27 @@ resource "null_resource" "cleanup-before-destroy" {
   provisioner "local-exec" {
     when        = destroy
     command     = <<EOH
-# curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
-# curl -LO "https://dl.k8s.io/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl.sha256"
-# echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
-# chmod +x ./kubectl
-kubectl patch applications.argoproj.io applications -n argocd --type merge -p '{"spec": {"syncPolicy": {"automated": null}}}' --kubeconfig <(echo $KUBECONFIG | base64 --decode)
-kubectl -n argocd delete application haproxy-ingress --kubeconfig <(echo $KUBECONFIG | base64 --decode)
-kubectl -n argocd delete application applications --kubeconfig <(echo $KUBECONFIG | base64 --decode) 
-kubectl delete ns ingress-haproxy --ignore-not-found=true --kubeconfig <(echo $KUBECONFIG | base64 --decode)
+# Best effort: every call is time-boxed, so a broken cluster can never block terraform destroy.
+KC=$(mktemp); trap 'rm -f "$KC"' EXIT
+echo "$KUBECONFIG" | base64 --decode > "$KC"
+kc() { timeout 120 kubectl --kubeconfig "$KC" --request-timeout=30s "$@" || echo "ignored failure: kubectl $*" >&2; }
 
-# Wait for DNS Record to be cleaned up
+kc patch applications.argoproj.io applications -n argocd --type merge -p '{"spec": {"syncPolicy": {"automated": null}}}'
+kc -n argocd delete application haproxy-ingress --wait=false
+kc -n argocd delete application applications --wait=false
+kc delete ns ingress-haproxy --ignore-not-found=true --timeout=90s
+
+# Wait for external-dns to remove the DNS records
 sleep 60
-kubectl -n argocd delete application --all --kubeconfig <(echo $KUBECONFIG | base64 --decode) || true
-kubectl -n argocd delete applicationsets --all --kubeconfig <(echo $KUBECONFIG | base64 --decode) || true
-
-
+kc -n argocd delete applicationsets --all --timeout=60s
+kc -n argocd delete application --all --timeout=60s
+# Whatever is left still carries the resources-finalizer. Once Helm removes the Argo CD controller
+# nobody processes it and the argocd namespace never terminates, so drop it (the cluster goes away anyway).
+for obj in $(kc -n argocd get applications.argoproj.io,applicationsets.argoproj.io -o name); do
+  kc -n argocd patch "$obj" --type merge -p '{"metadata":{"finalizers":null}}'
+done
+# Kyverno webhooks block deletions once kyverno itself is gone
+kc delete validatingwebhookconfigurations kyverno-resource-validating-webhook-cfg kyverno-policy-validating-webhook-cfg --ignore-not-found=true
 EOH
     interpreter = ["/bin/bash", "-c"]
     environment = {

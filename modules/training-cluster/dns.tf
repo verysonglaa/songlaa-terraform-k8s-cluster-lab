@@ -4,9 +4,9 @@ provider "cloudflare" { # using tf env vars
 }
 
 // IPv4 "K8S API for Training Cluster ${var.cluster_name}"
-resource "cloudflare_record" "api_a_record" {
+resource "cloudflare_dns_record" "api_a_record" {
   zone_id = var.cloudflare_zone_id
-  name    = "api.${var.cluster_name}.${split(".", var.cluster_domain)[0]}"
+  name    = local.api_hostname # cloudflare v5 expects the FQDN
   content = hcloud_load_balancer.lb.ipv4
   type    = "A"
   ttl     = 3600
@@ -15,9 +15,9 @@ resource "cloudflare_record" "api_a_record" {
 
 // IPv6 "K8S API for Training Cluster ${var.cluster_name}"
 
-resource "cloudflare_record" "api_aaaa_record" {
+resource "cloudflare_dns_record" "api_aaaa_record" {
   zone_id = var.cloudflare_zone_id
-  name    = "api.${var.cluster_name}.${split(".", var.cluster_domain)[0]}"
+  name    = local.api_hostname # cloudflare v5 expects the FQDN
   content = hcloud_load_balancer.lb.ipv6
   type    = "AAAA"
   ttl     = 3600
@@ -26,31 +26,39 @@ resource "cloudflare_record" "api_aaaa_record" {
 
 
 
-resource "kubernetes_namespace" "cert_manager" {
+resource "kubernetes_namespace_v1" "cert_manager" {
 
   provider = kubernetes.local
 
   depends_on = [
-    ssh_resource.getkubeconfig
+    null_resource.wait_for_k8s_api
   ]
   metadata {
     name = "cert-manager"
   }
 }
 
-# use kubernetes provider to create a secret in namespace cert-manager named cloudflare-api-token-secret which holds a token named api-token and put var.cloudflare_api_token in it
-resource "kubernetes_secret" "cloudflare_api_token_secret" {
+# Cloudflare token for cert-manager DNS-01; Kyverno clones it into the external-dns namespace
+resource "kubernetes_secret_v1" "cloudflare_api_token_secret" {
 
   provider = kubernetes.local
   metadata {
     name      = "cloudflare-api-token-secret"
-    namespace = kubernetes_namespace.cert_manager.metadata.0.name
-    annotations = {
-      "kubed.appscode.com/sync" = "kubernetes.io/metadata.name=external-dns"
-    }
+    namespace = kubernetes_namespace_v1.cert_manager.metadata.0.name
   }
   data = {
     api-token = var.cloudflare_api_token
   }
 }
 
+
+# State migration from cloudflare provider v4 (cloudflare_record) to v5
+moved {
+  from = cloudflare_record.api_a_record
+  to   = cloudflare_dns_record.api_a_record
+}
+
+moved {
+  from = cloudflare_record.api_aaaa_record
+  to   = cloudflare_dns_record.api_aaaa_record
+}

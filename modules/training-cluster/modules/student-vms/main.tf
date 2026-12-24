@@ -19,7 +19,7 @@ resource "hcloud_server" "user-vm" {
 
   name        = "vm-${var.cluster_name}-${var.studentname-prefix}-${count.index + 1}"
   location    = var.location
-  image       = "ubuntu-22.04"
+  image       = "ubuntu-24.04"
   server_type = var.node_type
 
   labels = {

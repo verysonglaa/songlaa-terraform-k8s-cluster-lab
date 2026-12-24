@@ -21,7 +21,8 @@ resource "hcloud_placement_group" "controlplane" {
 resource "hcloud_server" "controlplane" {
 
   depends_on = [
-    hcloud_load_balancer_service.rke2
+    hcloud_load_balancer_service.rke2,
+    hcloud_network_subnet.subnet
   ]
 
   count = var.controlplane_count
@@ -39,6 +40,13 @@ resource "hcloud_server" "controlplane" {
   server_type = var.controlplane_type
 
   placement_group_id = hcloud_placement_group.controlplane.id
+
+  # Attach the private network at creation time, so the NIC is configured on first boot
+  # (a separately attached network is hot-plugged and stays DOWN on Ubuntu).
+  network {
+    network_id = hcloud_network.network.id
+    alias_ips  = [] # without this the provider shows a perpetual diff and re-attaches the network (new IPs!)
+  }
 
   labels = {
     cluster : var.cluster_name,
@@ -74,14 +82,12 @@ resource "hcloud_server" "controlplane" {
     location         = var.location
 
     first_install = var.first_install
+
+    # Custom CAs only for the node that initialises the cluster; joining nodes get them from the datastore.
+    tls_files = count.index == 0 && var.first_install ? local.rke2_tls_files : {}
   })
 }
 
-resource "hcloud_server_network" "controlplane" {
-  count      = var.controlplane_count
-  server_id  = hcloud_server.controlplane[count.index].id
-  network_id = hcloud_network.network.id
-}
 
 
 resource "null_resource" "cleanup-node-before-destroy" {
@@ -96,13 +102,10 @@ resource "null_resource" "cleanup-node-before-destroy" {
   provisioner "local-exec" {
     when        = destroy
     command     = <<EOH
-# curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
-# curl -LO "https://dl.k8s.io/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl.sha256"
-# echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
-# chmod +x ./kubectl
-./kubectl cordon $NODENAME --kubeconfig <(echo $KUBECONFIG | base64 --decode) || true
-#./kubectl drain $NODENAME --ignore-daemonsets --delete-emptydir-data --kubeconfig <(echo $KUBECONFIG | base64 --decode) || true
-./kubectl delete node $NODENAME --kubeconfig <(echo $KUBECONFIG | base64 --decode) || true
+KC=$(mktemp); trap 'rm -f "$KC"' EXIT
+echo "$KUBECONFIG" | base64 --decode > "$KC"
+timeout 60 kubectl --kubeconfig "$KC" --request-timeout=20s cordon "$NODENAME" || true
+timeout 60 kubectl --kubeconfig "$KC" --request-timeout=20s delete node "$NODENAME" --wait=false || true
 EOH
     interpreter = ["/bin/bash", "-c"]
     environment = {
@@ -115,6 +118,10 @@ EOH
 // Worker Node
 resource "hcloud_server" "worker" {
   count = var.worker_count
+
+  depends_on = [
+    hcloud_network_subnet.subnet
+  ]
 
   lifecycle {
     ignore_changes = [
@@ -134,27 +141,22 @@ resource "hcloud_server" "worker" {
     worker : "true"
   }
 
+  # Attach the private network at creation time, so the NIC is configured on first boot
+  # (a separately attached network is hot-plugged and stays DOWN on Ubuntu).
+  network {
+    network_id = hcloud_network.network.id
+    alias_ips  = [] # without this the provider shows a perpetual diff and re-attaches the network (new IPs!)
+  }
+
   ssh_keys = [hcloud_ssh_key.terraform.name]
 
   user_data = templatefile("${path.module}/manifests/cloudinit-worker.yaml", {
-    api_token = var.hcloud_api_token,
-
-    clustername = var.cluster_name,
-
     rke2_version        = var.rke2_version,
     rke2_cluster_secret = random_password.rke2_cluster_secret.result,
 
     extra_ssh_keys = var.extra_ssh_keys,
 
     lb_address = hcloud_load_balancer_network.lb.ip,
-    lb_id      = hcloud_load_balancer.lb.id,
-
-    worker_index = count.index
   })
 }
 
-resource "hcloud_server_network" "worker" {
-  count      = var.worker_count
-  server_id  = hcloud_server.worker[count.index].id
-  network_id = hcloud_network.network.id
-}

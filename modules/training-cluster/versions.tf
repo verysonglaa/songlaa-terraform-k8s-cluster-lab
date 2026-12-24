@@ -1,31 +1,38 @@
 terraform {
   required_providers {
-
-
     cloudflare = {
       source  = "cloudflare/cloudflare"
-      version = "~> 4.50.0"
+      version = "~> 5.30"
     }
-
     helm = {
-      source = "hashicorp/helm"
+      source  = "hashicorp/helm"
+      version = "~> 3.3"
     }
     kubernetes = {
       source                = "hashicorp/kubernetes"
+      version               = "~> 3.6"
       configuration_aliases = [kubernetes.local]
     }
-    local = {
-      source = "hashicorp/local"
-    }
-    template = {
-      source = "hashicorp/template"
-    }
     hcloud = {
-      source = "hetznercloud/hcloud"
+      source  = "hetznercloud/hcloud"
+      version = "~> 1.72"
     }
-    ssh = {
-      source = "loafoe/ssh"
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.4"
+    }
+    null = {
+      source  = "hashicorp/null"
+      version = "~> 3.3"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.9"
+    }
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.14"
     }
   }
-  required_version = ">= 1.3.3"
+  required_version = ">= 1.5.0"
 }

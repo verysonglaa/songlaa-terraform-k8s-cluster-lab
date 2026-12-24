@@ -1,7 +1,8 @@
 
 locals {
   ssh_keys = [
-    "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDKFBBA/MsuVxoXTw78/HOa7rFCI7ble5NDPKoZZK8d2CQ2C3pIQcOKyCgZXoAK4/NtDmra2gR1WHC5nltTwgvoH0Yo2axLPnSVFedWsPs1NFMaJnauAeJruEpfKBrmFTZgJ7XG1iMsdisAPBRzQSa7V3tlsaEBCrjV2aHvWxNeOe4ZMAP9bBofFanGs6LL3JOM0c9hCBcsyIxULZNgYr4vaGytPSFV9xjx+k6WmZDuBiw4fFIBfKbdd2RzX5zqmB31kHWAwSSBtJXv7XhfEQYdtzel5rmn/mSoLSrbS4HlDEYou2SVrfH81wa1EFpQqY1ImD79iWezYaFKmb/dLdZzFiz8kshxf4ejfry5FPvUJtdmlJm7OpuiAQxxj3CyKDRe2W4IHev8ulx9DKjLInOabr4Vp99Wb6irwvRUT/HAdxosqImJmIZ5KTkUhSpg8QV6VClZ3Sycebos4pysSp2lGuhisMjenQme7XCgCJes6rXm645DDyaJ0IN2TXoEzK0= gabriel"
+    "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDKFBBA/MsuVxoXTw78/HOa7rFCI7ble5NDPKoZZK8d2CQ2C3pIQcOKyCgZXoAK4/NtDmra2gR1WHC5nltTwgvoH0Yo2axLPnSVFedWsPs1NFMaJnauAeJruEpfKBrmFTZgJ7XG1iMsdisAPBRzQSa7V3tlsaEBCrjV2aHvWxNeOe4ZMAP9bBofFanGs6LL3JOM0c9hCBcsyIxULZNgYr4vaGytPSFV9xjx+k6WmZDuBiw4fFIBfKbdd2RzX5zqmB31kHWAwSSBtJXv7XhfEQYdtzel5rmn/mSoLSrbS4HlDEYou2SVrfH81wa1EFpQqY1ImD79iWezYaFKmb/dLdZzFiz8kshxf4ejfry5FPvUJtdmlJm7OpuiAQxxj3CyKDRe2W4IHev8ulx9DKjLInOabr4Vp99Wb6irwvRUT/HAdxosqImJmIZ5KTkUhSpg8QV6VClZ3Sycebos4pysSp2lGuhisMjenQme7XCgCJes6rXm645DDyaJ0IN2TXoEzK0= gabriel",
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN+hPBy4w9EoNPNItPZyhiSPCbDgDGg9MlY/1ZP6d/Oc trainer"
   ]
 }
 
@@ -30,6 +31,7 @@ module "training-cluster" {
   hcloud_api_token     = var.hcloud_api_token
   controlplane_type    = var.controlplane_type
   worker_type          = var.worker_type
+  user_vm_node_type    = var.user_vm_node_type
 
 
   # SSH Public keys deployed on the VM's for SSH access
@@ -57,7 +59,7 @@ module "training-cluster" {
   webshell-settings = {
     version                   = "0.5.21"
     dind-enabled              = var.dind-enabled
-    dind-image-tag            = "29.0.1-dind${var.dind-rootless ? "-rootless" : ""}"
+    dind-image-tag            = "29.10.2-dind${var.dind-rootless ? "-rootless" : ""}"
     dind-rootless             = var.dind-rootless
     theia-persistence-enabled = true
     dind-persistence-enabled  = var.dind-persistence-enabled

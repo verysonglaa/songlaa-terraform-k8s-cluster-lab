@@ -1,0 +1,133 @@
+#cloud-config
+hostname: runner
+fqdn: ${hostname}
+
+users:
+- name: runner
+  groups: [sudo]
+  shell: /bin/bash
+  sudo: "ALL=(ALL) NOPASSWD:ALL"
+  ssh_authorized_keys:
+%{ for k in ssh_public_keys ~}
+  - ${k}
+%{ endfor ~}
+
+package_update: true
+package_upgrade: true
+packages:
+- haproxy
+- certbot
+- python3-certbot-dns-cloudflare
+- rsync
+- git
+- jq
+- unzip
+- curl
+- gnupg
+- unattended-upgrades
+
+write_files:
+- path: /etc/ssh/sshd_config.d/10-runner.conf
+  content: |
+    PasswordAuthentication no
+    PermitRootLogin no
+    AllowUsers runner
+
+- path: /etc/haproxy/haproxy.cfg
+  defer: true
+  content: |
+    global
+      log /dev/log local0
+      ssl-default-bind-options ssl-min-ver TLSv1.2
+
+    defaults
+      mode tcp
+      log global
+      option tcplog
+      timeout connect 5s
+      timeout client 12h
+      timeout server 12h
+
+    # TLS is terminated here; ALPN "ssh" is routed to sshd, everything else to code-server.
+    frontend tls
+      bind :::443 v4v6 ssl crt /etc/haproxy/certs/runner.pem alpn http/1.1,ssh
+      use_backend sshd if { ssl_fc_alpn -i ssh }
+      default_backend code_server
+
+    backend sshd
+      server sshd 127.0.0.1:22
+
+    backend code_server
+      server code_server 127.0.0.1:8080
+
+- path: /etc/letsencrypt/cloudflare.ini
+  permissions: "0600"
+  content: |
+    dns_cloudflare_api_token = ${cloudflare_api_token}
+
+- path: /etc/letsencrypt/renewal-hooks/deploy/haproxy.sh
+  permissions: "0755"
+  content: |
+    #!/bin/sh
+    set -e
+    mkdir -p /etc/haproxy/certs
+    cat "$RENEWED_LINEAGE/fullchain.pem" "$RENEWED_LINEAGE/privkey.pem" > /etc/haproxy/certs/runner.pem
+    chmod 600 /etc/haproxy/certs/runner.pem
+    systemctl reload-or-restart haproxy
+
+- path: /home/runner/.config/code-server/config.yaml
+  owner: runner:runner
+  permissions: "0600"
+  defer: true
+  content: |
+    bind-addr: 127.0.0.1:8080
+    auth: password
+    password: ${code_server_passwd}
+    cert: false
+
+- path: /opt/runner/setup.sh
+  permissions: "0700"
+  content: |
+    #!/bin/bash
+    set -euxo pipefail
+    exec > >(tee -a /var/log/runner-setup.log) 2>&1
+    # cloud-init runcmd has no HOME, which breaks several installers
+    export HOME=/root
+
+    systemctl restart ssh
+
+    # Let's Encrypt via Cloudflare DNS-01 (no inbound port 80 needed)
+    for i in $(seq 1 10); do
+      certbot certonly --dns-cloudflare --dns-cloudflare-credentials /etc/letsencrypt/cloudflare.ini \
+        --dns-cloudflare-propagation-seconds 30 --non-interactive --agree-tos \
+        -m ${letsencrypt_email} -d ${hostname} \
+        --deploy-hook /etc/letsencrypt/renewal-hooks/deploy/haproxy.sh && break
+      sleep 30
+    done
+    systemctl enable haproxy
+    systemctl restart haproxy
+
+    # code-server
+    curl -fsSL https://code-server.dev/install.sh | sh
+    chown -R runner:runner /home/runner/.config
+    systemctl enable --now code-server@runner
+
+    # terraform
+    curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --dearmor -o /usr/share/keyrings/hashicorp.gpg
+    echo "deb [signed-by=/usr/share/keyrings/hashicorp.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" > /etc/apt/sources.list.d/hashicorp.list
+    apt-get update && apt-get install -y terraform
+
+    # kubectl
+    curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+    chmod 755 /usr/local/bin/kubectl
+
+    # helm
+    curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+    # hcloud cli
+    curl -fsSL https://github.com/hetznercloud/cli/releases/latest/download/hcloud-linux-amd64.tar.gz | tar -xz -C /usr/local/bin hcloud
+
+    touch /var/lib/runner-setup.done
+
+runcmd:
+- /opt/runner/setup.sh

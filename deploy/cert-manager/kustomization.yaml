@@ -10,13 +10,15 @@ helmCharts:
   - name: cert-manager
     releaseName: cert-manager
     namespace: cert-manager
-    version: v1.15.2
+    version: v1.22.0
     repo: https://charts.jetstack.io
     valuesInLine:
       extraArgs:
       - --dns01-recursive-nameservers-only
       - --dns01-recursive-nameservers=1.1.1.1:53
-      installCRDs: true
+      crds:
+        enabled: true
+        keep: true
       ingressShim:
         defaultIssuerName: letsencrypt-prod
         defaultIssuerKind: ClusterIssuer

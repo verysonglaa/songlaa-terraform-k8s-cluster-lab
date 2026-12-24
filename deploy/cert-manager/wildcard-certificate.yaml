@@ -12,6 +12,3 @@ spec:
     name: letsencrypt-prod-songlaa
     kind: ClusterIssuer
     group: cert-manager.io
-  secretTemplate:
-    annotations:
-      kubed.appscode.com/sync: certificate-wildcard=true

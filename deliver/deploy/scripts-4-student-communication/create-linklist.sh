@@ -2,7 +2,7 @@
 OUTPUT_LIST=".links.csv"
 OUTPUT_LIST_HUMANREADABLE=".links_human_readable.csv"
 lab_environment="training.cluster.songlaa.com"
-TOKEN=$(kubectl -n kubernetes-dashboard get secrets read-only-user-token -o jsonpath="{.data.token}" | base64 --decode)
+TOKEN=$(kubectl -n headlamp get secrets read-only-user-token -o jsonpath="{.data.token}" | base64 --decode)
 
 # Start the user at user4:
 line=2

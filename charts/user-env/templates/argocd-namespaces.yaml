@@ -5,6 +5,7 @@ metadata:
   labels:
     certificate-wildcard: "true"
     kubernetes.io/metadata.name: {{ .Values.user }}-dev
+    user: {{ .Values.user }}
   name: {{ .Values.user }}-dev
 ---
 apiVersion: v1
@@ -13,4 +14,5 @@ metadata:
   labels:
     certificate-wildcard: "true"
     kubernetes.io/metadata.name: {{ .Values.user }}-prod
+    user: {{ .Values.user }}
   name: {{ .Values.user }}-prod

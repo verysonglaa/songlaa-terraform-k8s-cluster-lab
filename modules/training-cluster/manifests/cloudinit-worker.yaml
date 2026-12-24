@@ -144,21 +144,25 @@ write_files:
   owner: root:root
   content: |
     #!/bin/bash
-    function one_healthy {
-      res=$(jq -r '.load_balancer.targets | .[] | select(.label_selector.selector == "cluster=${clustername},controlplane=true") | .targets | any(.health_status | all(.status == "healthy"))')
-      test "$res" = "true"
-    }
-    function get_lb {
-      LB="$(echo ${lb_id} | cut -d \- -f 1)"
-      curl -sSL -H "Authorization: Bearer ${api_token}" "https://api.hetzner.cloud/v1/load_balancers/$LB"
-    }
+    # cloud-init >= 26 on the Hetzner Ubuntu image no longer configures the private network NIC
+    # (it stays DOWN), so configure it explicitly via netplan + DHCP using the MAC from the metadata.
     while true; do
-      get_lb | one_healthy
-      if [ "$?" == 0 ]; then
-        break
-      fi
-    echo "controlplane is not ready yet"
-    sleep 10
+      PRIV_MAC=$(curl -s http://169.254.169.254/hetzner/v1/metadata/private-networks | awk '/mac_address:/{print $2; exit}')
+      [[ -n $PRIV_MAC ]] && break
+      echo "No private network in metadata yet. Retrying..."
+      sleep 2
+    done
+    printf 'network:\n  version: 2\n  ethernets:\n    hcloud-private:\n      match:\n        macaddress: "%s"\n      dhcp4: true\n' "$PRIV_MAC" > /etc/netplan/60-hcloud-private.yaml
+    chmod 600 /etc/netplan/60-hcloud-private.yaml
+    netplan apply
+    until ip -4 -o addr show | grep -v -E ' (lo|eth0) ' | grep -q 'inet 10\.'; do
+      echo "Waiting for private IP on interface..."
+      sleep 2
+    done
+    # Wait until a controlplane answers through the private LB (no Hetzner API token needed on workers)
+    until curl -sk -m 5 https://${lb_address}:9345/ping | grep -q pong; do
+      echo "controlplane is not ready yet"
+      sleep 10
     done
     curl -fsSL https://raw.githubusercontent.com/rancher/rke2/master/install.sh --output install.sh
     chmod u+x install.sh

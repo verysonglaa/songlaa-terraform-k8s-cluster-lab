@@ -15,7 +15,7 @@ students=$(wc -l < "$EMAIL_LIST")
 training_course="https://container-training.songlaa.com"
 lab_environment="training.cluster.songlaa.com"
 slides=""
-TOKEN=$(kubectl -n kubernetes-dashboard get secrets read-only-user-token -o jsonpath="{.data.token}" | base64 --decode)
+TOKEN=$(kubectl -n headlamp get secrets read-only-user-token -o jsonpath="{.data.token}" | base64 --decode)
 
 # add 3 teacher accounts to the student count
 # implement spare accounts, start with offset (include teacher accounts in the offset)
@@ -89,7 +89,7 @@ for ((i=0; i<=$students; i++)); do
     echo "ssh -i $user.pem $user@$(terraform output -json student-vm-ips | jq -r .[$i]) " >> .ssh-connection.txt
     echo >> .ssh-connection.txt
     echo "token:" >> ./current_instance/.ssh-connection.txt
-    echo "$(kubectl -n kubernetes-dashboard get secrets read-only-user-token -o jsonpath="{.data.token}" | base64 --decode)" >> ./current_instance/.ssh-connection.txt
+    echo "$(kubectl -n headlamp get secrets read-only-user-token -o jsonpath="{.data.token}" | base64 --decode)" >> ./current_instance/.ssh-connection.txt
     echo "---------------------------------" >> ./current_instance/.ssh-connection.txt
 done
 

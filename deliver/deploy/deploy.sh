@@ -38,4 +38,4 @@ echo "access argocd under https://argocd.training.cluster.songlaa.com"
 echo "username: admin"
 echo "password: $(terraform output argocd-admin-password)"
 
-echo "kubernetes dashboard: https://dashboard.training.cluster.songlaa.com"
+echo "Headlamp (read-only, token: kubectl -n headlamp get secret read-only-user-token -o jsonpath={.data.token} | base64 -d): https://kubedashboard.training.cluster.songlaa.com"

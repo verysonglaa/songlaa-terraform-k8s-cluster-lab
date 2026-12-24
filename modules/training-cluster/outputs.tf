@@ -1,6 +1,7 @@
 output "kubeconfig_raw" {
-  value     = local.kubeconfig_raw
-  sensitive = true
+  description = "Admin kubeconfig using https://api.<cluster>.<domain>:443"
+  value       = local.kubeconfig_public_raw
+  sensitive   = true
 }
 
 output "argocd-admin-username" {

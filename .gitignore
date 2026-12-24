@@ -6,3 +6,6 @@ terraform.tfstate.backup
 deliver/deploy/current_instance/
 modules/training-cluster/output/
 kubectl*
+
+# kustomize --enable-helm downloads charts next to the kustomization
+deploy/**/charts/

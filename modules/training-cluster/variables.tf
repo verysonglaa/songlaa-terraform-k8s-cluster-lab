@@ -41,7 +41,7 @@ variable "cluster_domain" {
 variable "rke2_version" {
   description = "Version of rke2 to install"
   type        = string
-  default     = "v1.35.4+rke2r1"
+  default     = "v1.37.4+rke2r1"
 }
 
 variable "network" {
@@ -92,7 +92,7 @@ variable "user_vm_node_type" {
 
 variable "node_image_type" {
   type        = string
-  default     = "ubuntu-22.04"
+  default     = "ubuntu-24.04"
   description = "Image Type for all Nodes"
 }
 
@@ -199,9 +199,9 @@ variable "webshell-settings" {
   })
 
   default = {
-    version = "0.5.21"
+    version                   = "0.5.21"
     dind-enabled              = true
-    dind-image-tag            = "29.0.1-dind-rootless"
+    dind-image-tag            = "29.10.2-dind-rootless"
     theia-persistence-enabled = true
     dind-persistence-enabled  = true
     webshell-rbac-enabled     = true

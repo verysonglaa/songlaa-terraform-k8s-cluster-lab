@@ -26,10 +26,9 @@ Repo Should be public because of argo.
 
 ### Todo
 
-* Create Cloudflare and Hetzner Tokens and put them into prod.tfvars
-* Cluster size: account for ~ 3GB per user in RAM on Host (3 User/8GB), check current hetzner availability in https://radar.iodev.org/cloud-status
+* Create Cloudflare and Hetzner tokens and put them into `~/.config/songlaa/lab.env` as `TF_VAR_*` (see [Usage](#usage))
+* Cluster size: account for ~ 3GB per user in RAM on Host (3 User/8GB), check current Hetzner availability via the API (`/v1/server_types`, `locations[].available`). Default location is Singapore (`sin`).
 * add students e-mails to scripts-4-student-communication/emails.txt
-* Currently it is sometimes necessary to reboot a controlplan/worker node after initial creation because of networkproblems at startup.
 
 
 Plain Container:
@@ -88,6 +87,10 @@ To provision storage we use [Hetzner CSI Driver](https://github.com/hetznercloud
 
 The StorageClass `hcloud-volumes` is available. Be aware, `hcloud-volumes` are provisioned at our cloud provider and do cost. Furthermore we have [limits](https://docs.hetzner.com/cloud/volumes/faq/#is-there-a-limit-on-the-number-of-attached-volumes) ou how much storage we can provision or more precise, attache to a VM.
 
+#### Headlamp
+
+[Headlamp](https://headlamp.dev) replaces the archived Kubernetes Dashboard at https://kubedashboard.training.cluster.songlaa.com. Trainees log in with the shared token `kubectl -n headlamp get secret read-only-user-token -o jsonpath='{.data.token}' | base64 -d`. It is bound to the built-in `view` ClusterRole (no Secrets) plus read access to namespaces, nodes, PVs, storage and ingress classes.
+
 #### Ingresscontroller: haproxy
 
 [haproxy](https://github.com/haproxytech/helm-charts/tree/main/kubernetes-ingress) is used as ingress controller. `haproxy` is the default IngressClass
@@ -113,21 +116,32 @@ There is a Welcome page deployed at https://welcome.${cluster_name}.{cluster_dom
 
 ## Usage
 
-create a prod.tfvars and run deliver/deploy/deploy.sh
+Terraform does not need SSH access to the nodes. It generates the cluster CAs itself (`modules/training-cluster/pki.tf`), and RKE2 picks them up on first boot. Terraform then builds the admin kubeconfig from them. The Kubernetes API is reachable on `https://api.training.cluster.songlaa.com:443` (and `:6443`).
+
+When the local network blocks SSH or inspects TLS, run Terraform on the [runner VM](deliver/runner/README.md).
+
+```bash
+# ~/.config/songlaa/lab.env (chmod 600, never commit):
+#   export TF_VAR_hcloud_api_token=...
+#   export TF_VAR_cloudflare_api_token=...
+#   export TF_VAR_cloudflare_zone_id=...
+set -a; . ~/.config/songlaa/lab.env; set +a
+cd deliver/deploy
+cp prod.tfvars.example prod.tfvars   # adjust student count, workers, training type
+./deploy.sh
+```
 
 ## Troubleshooting
 
-The personal ssh public key is added so just ssh to the public ip with root, kubectl is available /var/lib/rancher/rke2/bin.
+The kubeconfig is written to `~/.kube/training-cluster-config` by `deploy.sh` (`terraform output -raw training-kubeconfig`).
+
+For node-level debugging, SSH to a node from inside Hetzner, e.g. from the runner. Use the Terraform-generated key from the state:
 
 ```bash
-server1=$(jq -r '.resources[] | select(.type == "hcloud_server") | .instances[0].attributes.ipv4_address' terraform.tfstate | head -1)
-echo $server1
-ssh root@$server1
-export KUBECONFIG=/etc/rancher/rke2/rke2.yaml
-export PATH=$PATH:/var/lib/rancher/rke2/bin
-kubectl get pods --all-namespaces
-helm ls --all-namespaces
-````
+terraform state pull | jq -r '.resources[] | select(.type=="tls_private_key" and .name=="terraform") | .instances[0].attributes.private_key_openssh' > ~/.ssh/lab_node && chmod 600 ~/.ssh/lab_node
+server1=$(terraform state pull | jq -r '.resources[] | select(.type == "hcloud_server" and .name == "controlplane") | .instances[0].attributes.ipv4_address')
+ssh -i ~/.ssh/lab_node root@$server1
+```
 
 <https://docs.rke2.io/cluster_access>
 

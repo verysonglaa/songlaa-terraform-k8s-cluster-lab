@@ -58,6 +58,21 @@ resource "hcloud_load_balancer_service" "api" {
   }
 }
 
+# Kubernetes API on 443 for clients behind firewalls that only allow HTTPS
+resource "hcloud_load_balancer_service" "api_https" {
+  load_balancer_id = hcloud_load_balancer.lb.id
+  protocol         = "tcp"
+  listen_port      = 443
+  destination_port = 6443
+  health_check {
+    protocol = "tcp"
+    port     = 6443
+    interval = 5
+    timeout  = 2
+    retries  = 2
+  }
+}
+
 resource "hcloud_load_balancer_target" "controlplane" {
   type             = "label_selector"
   load_balancer_id = hcloud_load_balancer.lb.id
@@ -70,25 +85,12 @@ resource "hcloud_load_balancer_target" "controlplane" {
   ]
 }
 
+# Public interfaces only (Hetzner firewalls do not filter the private network, which carries
+# all cluster traffic incl. RKE2 joins via the private LB). No SSH: nodes need no inbound admin access.
 resource "hcloud_firewall" "firewall" {
   name = "k8s-cluster-${var.cluster_name}"
-  rule {
-    direction = "in"
-    protocol  = "tcp"
-    port      = "22"
-    source_ips = [
-      "0.0.0.0/0",
-      "::/0"
-    ]
-  }
-  rule {
-    direction  = "in"
-    protocol   = "tcp"
-    port       = "9345"
-    source_ips = [for server in hcloud_server.controlplane : "${server.ipv4_address}/32"]
-  }
 
-  // Allow Nde Ports from everywhere
+  // NodePorts are used in the Kubernetes trainings
   rule {
     direction = "in"
     protocol  = "tcp"

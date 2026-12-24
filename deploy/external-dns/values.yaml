@@ -1,7 +1,7 @@
 provider: 
   name: cloudflare
 env:
-# provided by teraform for cert-manager and copied by config-syncer
+# provided by Terraform for cert-manager and cloned by Kyverno (deploy/kyverno-policies/sync-secrets.yaml)
   - name: CF_API_TOKEN
     valueFrom:
       secretKeyRef:

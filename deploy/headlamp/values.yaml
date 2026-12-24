@@ -1,0 +1,23 @@
+# Users log in with a token; the Headlamp pod itself gets no cluster permissions.
+clusterRoleBinding:
+  create: false
+
+nodeSelector:
+  node-role.kubernetes.io/control-plane: "true"
+tolerations:
+- key: node-role.kubernetes.io/control-plane
+  operator: Equal
+  value: "true"
+  effect: NoSchedule
+
+ingress:
+  enabled: true
+  ingressClassName: haproxy
+  hosts:
+  - host: kubedashboard.training.cluster.songlaa.com
+    paths:
+    - path: /
+      type: Prefix
+  tls:
+  - hosts:
+    - kubedashboard.training.cluster.songlaa.com
