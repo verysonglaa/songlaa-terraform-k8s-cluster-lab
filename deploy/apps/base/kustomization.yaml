@@ -7,7 +7,6 @@ resources:
   - hetzner-csi.yaml
   - kubernetes-secret-generator.yaml
   - longhorn.yaml
-  - monitoring.yaml
   - songlaa.yaml
   - welcome.yaml
   - external-dns.yaml
