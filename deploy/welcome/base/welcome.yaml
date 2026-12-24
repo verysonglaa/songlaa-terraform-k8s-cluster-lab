@@ -95,6 +95,11 @@ kind: Ingress
 metadata:
   name: welcome
   namespace: welcome
+  annotations:
+    # The app serves /teacher (all trainee passwords) without checking the token. Block it at the
+    # ingress on the decoded, case-insensitive path; teachers use: kubectl -n welcome port-forward svc/welcome 8080:80
+    haproxy-ingress.github.io/config-backend: |
+      http-request deny deny_status 403 if { path,url_dec -m beg -i /teacher }
 spec:
   ingressClassName: haproxy
   rules:
