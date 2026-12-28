@@ -193,5 +193,10 @@ runcmd:
 - echo 'fs.file-max = 1000000' >> /etc/sysctl.conf
 - echo 'fs.inotify.max_user_instances=8192' >> /etc/sysctl.conf
 - echo 'fs.inotify.max_user_watches=524288' >> /etc/sysctl.conf
+%{ if rootless_userns ~}
+# rootless dind (rootlesskit) needs unprivileged user namespaces, which Ubuntu 24.04 restricts by default
+- echo 'kernel.apparmor_restrict_unprivileged_userns=0' > /etc/sysctl.d/90-rootless-dind.conf
+%{ endif ~}
 - sysctl -p
+- sysctl --system
 - /opt/rke2/run_rke2.sh

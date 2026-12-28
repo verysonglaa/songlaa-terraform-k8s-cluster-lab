@@ -157,6 +157,8 @@ resource "hcloud_server" "worker" {
     extra_ssh_keys = var.extra_ssh_keys,
 
     lb_address = hcloud_load_balancer_network.lb.ip,
+
+    rootless_userns = var.webshell-settings.dind-rootless,
   })
 }
 
