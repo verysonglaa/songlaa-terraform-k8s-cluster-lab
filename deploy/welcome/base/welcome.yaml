@@ -60,12 +60,14 @@ spec:
           value: https://viking.training.cluster.songlaa.com
         - name: VIKING_SECRET
           value: viking/viking-link
+        - name: VIKING_TEACHER_SECRET
+          value: viking/teacher-token
         # TRAINING_LINKS ("Name=https://url,..."), written by deliver/deploy/deploy.sh, not managed by Argo CD
         envFrom:
         - configMapRef:
             name: welcome-config
             optional: true
-        image: ghcr.io/songlaa/welcome-training-app:1.1.0
+        image: ghcr.io/songlaa/welcome-training-app:1.2.0
         imagePullPolicy: IfNotPresent
         name: welcome
         readinessProbe:
