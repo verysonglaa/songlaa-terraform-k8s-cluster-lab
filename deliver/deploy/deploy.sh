@@ -80,6 +80,16 @@ wait_until "all Argo CD applications Synced/Healthy" apps_ready
 wait_until "wildcard certificate" kubectl -n cert-manager wait certificate/songlaa-wildcard --for=condition=Ready --timeout=5s
 wait_until "all webshells available" webshells_ready
 
+# --- welcome page links ------------------------------------------------------------------------
+CONTAINER_TRAINING_URL=${CONTAINER_TRAINING_URL:-https://container-training.songlaa.com}
+KUBERNETES_TRAINING_URL=${KUBERNETES_TRAINING_URL:-https://kubernetes-training.songlaa.com}
+TRAINING_LINKS=${TRAINING_LINKS:-"Container training=$CONTAINER_TRAINING_URL,Kubernetes training=$KUBERNETES_TRAINING_URL"}
+step "welcome page links: $TRAINING_LINKS"
+kubectl -n welcome create configmap welcome-config --from-literal=TRAINING_LINKS="$TRAINING_LINKS" \
+  --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+kubectl -n welcome rollout restart deployment/welcome >/dev/null
+export CONTAINER_TRAINING_URL KUBERNETES_TRAINING_URL
+
 # --- credentials -------------------------------------------------------------------------------
 step "writing trainee credentials"
 TEACHER_ACCOUNTS=$TEACHER_ACCOUNTS EMAIL_LIST=$EMAIL_LIST ./scripts-4-student-communication/create-user-info.sh

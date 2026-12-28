@@ -28,6 +28,7 @@ mapfile -t pw <<<"$passwords"
 
 headlamp_token=$(kubectl -n headlamp get secret read-only-user-token -o jsonpath='{.data.token}' | base64 -d)
 welcome_token=$(kubectl -n welcome get secret token -o jsonpath='{.data.token}' | base64 -d)
+teacher_token=$(kubectl -n welcome get secret teacher-token -o jsonpath='{.data.token}' | base64 -d)
 argocd_password=$(terraform output -raw argocd-admin-password)
 
 mapfile -t emails < <(grep '@' "$EMAIL_LIST" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
@@ -121,10 +122,8 @@ Generated $(date '+%Y-%m-%d %H:%M %Z'). Accounts: $count ($TEACHER_ACCOUNTS teac
 
 ## Welcome page
 
-The teacher view (all accounts with passwords, lab progress) is only reachable through kubectl:
-
-    kubectl -n welcome port-forward svc/welcome 8080:80
-    # open http://localhost:8080/teacher
+Teacher view (all accounts including admin accounts, webshell status):
+https://welcome.$LAB_DOMAIN/teacher?token=$teacher_token
 
 The trainee view https://welcome.$LAB_DOMAIN/?token=$welcome_token lists ALL accounts with their
 passwords, so trainees can pick one. Only share this token if accounts are handed out in the room,

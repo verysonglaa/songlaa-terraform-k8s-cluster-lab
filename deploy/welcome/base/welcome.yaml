@@ -5,8 +5,17 @@ metadata:
   annotations:
     secret-generator.v1.mittwald.de/autogenerate: token
     secret-generator.v1.mittwald.de/length: "6"
-  creationTimestamp: 2016-01-22T18:41:56Z
   name: token
+  namespace: welcome
+type: Opaque
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  annotations:
+    secret-generator.v1.mittwald.de/autogenerate: token
+    secret-generator.v1.mittwald.de/length: "32"
+  name: teacher-token
   namespace: welcome
 type: Opaque
 ---
@@ -38,8 +47,22 @@ spec:
             secretKeyRef:
               name: token
               key: token
-        image: quay.io/acend/welcome-training-app:latest
-        imagePullPolicy: Always
+        - name: TEACHER_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: teacher-token
+              key: token
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        # TRAINING_LINKS ("Name=https://url,..."), written by deliver/deploy/deploy.sh, not managed by Argo CD
+        envFrom:
+        - configMapRef:
+            name: welcome-config
+            optional: true
+        image: ghcr.io/songlaa/welcome-training-app:1.0.0
+        imagePullPolicy: IfNotPresent
         name: welcome
         readinessProbe:
           failureThreshold: 3
@@ -82,24 +105,44 @@ kind: ClusterRole
 metadata:
   name: view-secrets
 rules:
-- apiGroups:
-  - ""
-  resources:
-  - secrets
-  verbs:
-  - get
-  - list
+# trainee accounts (secrets labeled songlaa-userconfig=true), webshell status and admin accounts
+- apiGroups: [""]
+  resources: ["secrets", "pods"]
+  verbs: ["get", "list"]
+- apiGroups: ["rbac.authorization.k8s.io"]
+  resources: ["clusterrolebindings"]
+  verbs: ["get"]
+---
+# names entered by the trainees are stored in the ConfigMap trainee-names
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: trainee-names
+  namespace: welcome
+rules:
+- apiGroups: [""]
+  resources: ["configmaps"]
+  verbs: ["get", "create", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: trainee-names
+  namespace: welcome
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: trainee-names
+subjects:
+- kind: ServiceAccount
+  name: default
+  namespace: welcome
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: welcome
   namespace: welcome
-  annotations:
-    # The app serves /teacher (all trainee passwords) without checking the token. Block it at the
-    # ingress on the decoded, case-insensitive path; teachers use: kubectl -n welcome port-forward svc/welcome 8080:80
-    haproxy-ingress.github.io/config-backend: |
-      http-request deny deny_status 403 if { path,url_dec -m beg -i /teacher }
 spec:
   ingressClassName: haproxy
   rules:

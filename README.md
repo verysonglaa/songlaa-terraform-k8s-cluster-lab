@@ -129,7 +129,7 @@ It is deployed with ArgoCD using ApplicationSets. The ApplicationSets are deploy
 
 ### Access to the training environment
 
-There is a Welcome page deployed at https://welcome.${cluster_name}.{cluster_domain} which contains a list for each student/user with the URL for the Webshell and also credentials.
+There is a welcome page ([songlaa/welcome-training-app](https://github.com/songlaa/welcome-training-app)) at `https://welcome.training.cluster.songlaa.com/?token=<token>`. It lists every trainee account with webshell URL, password and training links, trainees enter their name to claim an account. The teacher view `https://welcome.training.cluster.songlaa.com/teacher?token=<teacher token>` also shows admin accounts and the webshell status. Both tokens are in `current_instance/teacher.md`. The training links come from the ConfigMap `welcome/welcome-config`, which `deploy.sh` writes.
 
 ## Usage
 

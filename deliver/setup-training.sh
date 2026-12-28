@@ -55,8 +55,12 @@ case $LOCATION in
 esac
 ask TRAINING "Training: standard (container + Kubernetes) or security (container security + Kubernetes security, rootless Docker)" standard
 case $TRAINING in
-  standard) rootless=false container_url=https://container-training.songlaa.com training_url=https://kubernetes-training.songlaa.com ;;
-  security) rootless=true container_url=https://container-security.songlaa.com training_url=https://kubernetes-security.songlaa.com ;;
+  standard)
+    rootless=false container_url=https://container-training.songlaa.com training_url=https://kubernetes-training.songlaa.com
+    links="Container training=$container_url,Kubernetes training=$training_url" ;;
+  security)
+    rootless=true container_url=https://container-security.songlaa.com training_url=https://kubernetes-security.songlaa.com
+    links="Container security training=$container_url,Kubernetes security training=$training_url" ;;
   *) die "unknown training: $TRAINING (standard or security)" ;;
 esac
 per_worker=6
@@ -133,7 +137,7 @@ printf '%s\n' "${emails[@]}" | rssh 'umask 077 && cat > ~/lab/deliver/deploy/scr
 
 # --- cluster -----------------------------------------------------------------------------------
 step "cluster: deploy.sh on the runner (output follows)"
-rssh "cd ~/lab/deliver/deploy && CONTAINER_TRAINING_URL=$container_url KUBERNETES_TRAINING_URL=$training_url ./deploy.sh -y"
+rssh "cd ~/lab/deliver/deploy && CONTAINER_TRAINING_URL=$container_url KUBERNETES_TRAINING_URL=$training_url TRAINING_LINKS='$links' ./deploy.sh -y"
 
 # --- laptop ------------------------------------------------------------------------------------
 step "laptop: account files and kubectl context"
