@@ -23,6 +23,13 @@ configs:
         - "ciliumendpoints"
         - "CiliumNode"
         - "ciliumnodes"
+    # haproxy-ingress implements the Gateway API but never sets the GatewayClass status
+    # (Accepted stays Unknown), Argo CD would report the haproxy-ingress app as Progressing forever
+    resource.customizations.health.gateway.networking.k8s.io_GatewayClass: |
+      hs = {}
+      hs.status = "Healthy"
+      hs.message = "the controller does not report the GatewayClass status"
+      return hs
   params:
     server.insecure: true
     application.namespaces: user*
