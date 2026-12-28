@@ -135,7 +135,9 @@ write_files:
   permissions: "0600"
   owner: root:root
   content: |
+    # "*": share images of all registries between the nodes (embedded registry mirror / Spegel)
     mirrors:
+      "*":
       docker.io:
         endpoint:
           - "https://mirror.gcr.io"

@@ -91,6 +91,11 @@ The Cloud Controller Manager is also resposible to create all the necessary rout
 
 [Longhorn](https://longhorn.io/) provides storage from the local disks of the nodes. `longhorn` is the only default StorageClass (2 replicas per volume). Hetzner Volumes (hcloud CSI) are not used: a server can attach at most 16 volumes, which is too few for several trainees per worker.
 
+#### Image pulls
+
+* Node images: the RKE2 [embedded registry mirror](https://docs.rke2.io/install/registry_mirror) (Spegel) shares images between the nodes over the private network, so the webshell image (~3 GB) and the lab images are pulled from the internet only once per cluster. Docker Hub images go through `mirror.gcr.io` (`/etc/rancher/rke2/registries.yaml`). The `latest` tag is not shared, use pinned tags or digests.
+* Trainee images: `docker pull` in the webshell runs in the dind daemon of the trainee, which has its own image store. The webshell chart starts it with `--registry-mirror=https://mirror.gcr.io`, which avoids the Docker Hub rate limit (100 pulls per 6 hours and IP).
+
 #### Kyverno
 
 [Kyverno](https://kyverno.io) (>= 1.20, CEL-based `ValidatingPolicy`/`GeneratingPolicy` only) enforces the trainee rules in `deploy/kyverno-policies`. Trainee namespaces are selected by their `user` label:

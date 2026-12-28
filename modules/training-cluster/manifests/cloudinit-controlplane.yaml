@@ -72,7 +72,9 @@ write_files:
   permissions: "0600"
   owner: root:root
   content: |
+    # "*": share images of all registries between the nodes (embedded registry mirror / Spegel)
     mirrors:
+      "*":
       docker.io:
         endpoint:
           - "https://mirror.gcr.io"
@@ -210,6 +212,8 @@ write_files:
     server: https://${lb_address}:9345
     %{ endif }
     cni: cilium
+    # peer-to-peer image sharing between the nodes over the private network (ports 5001 and 9345)
+    embedded-registry: true
     # HAProxy ingress is deployed by Argo CD; RKE2 >= 1.36 would install Traefik by default
     ingress-controller: none
     disable-cloud-controller: true
