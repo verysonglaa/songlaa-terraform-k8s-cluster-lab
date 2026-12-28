@@ -1,0 +1,15 @@
+# lets the viking progress app (namespace viking) check the lab progress of this trainee
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: viking-progress
+  namespace: {{ .Values.user }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: viking-progress-trainee
+subjects:
+- kind: ServiceAccount
+  name: viking-progress
+  namespace: viking

@@ -29,6 +29,14 @@ mapfile -t pw <<<"$passwords"
 headlamp_token=$(kubectl -n headlamp get secret read-only-user-token -o jsonpath='{.data.token}' | base64 -d)
 welcome_token=$(kubectl -n welcome get secret token -o jsonpath='{.data.token}' | base64 -d)
 teacher_token=$(kubectl -n welcome get secret teacher-token -o jsonpath='{.data.token}' | base64 -d)
+viking_key=$(kubectl -n viking get secret viking-link -o jsonpath='{.data.secret}' 2>/dev/null | base64 -d || true)
+viking_teacher=$(kubectl -n viking get secret teacher-token -o jsonpath='{.data.token}' 2>/dev/null | base64 -d || true)
+viking_link() { # personal link to the viking app, same HMAC as the app and the welcome page
+  [[ -n $viking_key ]] || return 0
+  local t
+  t=$(printf '%s' "$1" | openssl dgst -sha256 -hmac "$viking_key" | awk '{print substr($NF, 1, 20)}')
+  echo "https://viking.$LAB_DOMAIN/?u=$1&t=$t"
+}
 argocd_password=$(terraform output -raw argocd-admin-password)
 
 mapfile -t emails < <(grep '@' "$EMAIL_LIST" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
@@ -49,7 +57,7 @@ csv=$OUT_DIR/accounts.csv
 mails=$OUT_DIR/email-templates.txt
 teacher=$OUT_DIR/teacher.md
 
-echo "user,role,name,email,password,webshell,container_training,kubernetes_training" >"$csv"
+echo "user,role,name,email,password,webshell,container_training,kubernetes_training,viking" >"$csv"
 : >"$mails"
 
 for ((i = 1; i <= count; i++)); do
@@ -58,6 +66,7 @@ for ((i = 1; i <= count; i++)); do
   webshell="https://$user:$password@$user.$LAB_DOMAIN"
   container="$CONTAINER_TRAINING_URL?n=$user"
   kubernetes="$KUBERNETES_TRAINING_URL?n=$user"
+  viking=$(viking_link "$user")
   email="" name="" role="spare"
   if ((i <= TEACHER_ACCOUNTS)); then
     role="teacher"
@@ -66,7 +75,7 @@ for ((i = 1; i <= count; i++)); do
     email=${emails[i - TEACHER_ACCOUNTS - 1]}
     name=$(name_from_email "$email")
   fi
-  echo "$user,$role,$name,$email,$password,$webshell,$container,$kubernetes" >>"$csv"
+  echo "$user,$role,$name,$email,$password,$webshell,$container,$kubernetes,$viking" >>"$csv"
 
   [[ $role == trainee ]] || continue
   cat >>"$mails" <<EOF
@@ -80,7 +89,10 @@ Welcome to your Container and Kubernetes Training. You can access your personal 
 
 Container Training:  $container
 Kubernetes Training: $kubernetes
-
+${viking:+
+Your viking boat and house, they grow with every lab you finish:
+$viking
+}
 The personalized training environment is pre-configured with all necessary tools:
 $webshell
 User: $user
@@ -128,6 +140,10 @@ https://welcome.$LAB_DOMAIN/teacher?token=$teacher_token
 The trainee view https://welcome.$LAB_DOMAIN/?token=$welcome_token lists ALL accounts with their
 passwords, so trainees can pick one. Only share this token if accounts are handed out in the room,
 not when trainees receive personal e-mails.
+
+## Vikings (lab progress)
+
+https://viking.$LAB_DOMAIN/teacher?token=$viking_teacher
 
 ## kubectl
 

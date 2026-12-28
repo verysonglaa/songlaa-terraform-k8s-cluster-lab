@@ -1,0 +1,229 @@
+# songlaa vikings (github.com/songlaa/viking-progress): boats and houses that grow with the labs
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: viking
+  labels:
+    certificate-wildcard: "true"
+---
+# teacher view: https://viking.<domain>/teacher?token=<token>
+apiVersion: v1
+kind: Secret
+metadata:
+  name: teacher-token
+  namespace: viking
+  annotations:
+    secret-generator.v1.mittwald.de/autogenerate: token
+    secret-generator.v1.mittwald.de/length: "32"
+type: Opaque
+---
+# key for the personal trainee links (HMAC), also read by the welcome app and create-user-info.sh
+apiVersion: v1
+kind: Secret
+metadata:
+  name: viking-link
+  namespace: viking
+  annotations:
+    secret-generator.v1.mittwald.de/autogenerate: secret
+    secret-generator.v1.mittwald.de/length: "40"
+type: Opaque
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: viking-progress
+  namespace: viking
+---
+# finds the webshell pods of all trainees; everything else is granted per trainee namespace
+# by the RoleBinding viking-progress in the user-env chart
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: viking-progress-discover
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: viking-progress-discover
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: viking-progress-discover
+subjects:
+- kind: ServiceAccount
+  name: viking-progress
+  namespace: viking
+---
+# bound in every trainee namespace: read the lab resources, exec into the webshell (docker ps)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: viking-progress-trainee
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "persistentvolumeclaims"]
+  verbs: ["get", "list"]
+- apiGroups: [""]
+  resources: ["configmaps"]
+  resourceNames: ["viking"]
+  verbs: ["get"]
+- apiGroups: [""]
+  resources: ["pods/exec"]
+  verbs: ["create", "get"]
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  verbs: ["list"]
+- apiGroups: ["networking.k8s.io"]
+  resources: ["ingresses", "networkpolicies"]
+  verbs: ["list"]
+---
+# milestones are persisted in the ConfigMap viking-progress
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: viking-progress
+  namespace: viking
+rules:
+- apiGroups: [""]
+  resources: ["configmaps"]
+  verbs: ["get", "create", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: viking-progress
+  namespace: viking
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: viking-progress
+subjects:
+- kind: ServiceAccount
+  name: viking-progress
+  namespace: viking
+---
+# names the trainees entered on the welcome page
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: viking-progress-names
+  namespace: welcome
+rules:
+- apiGroups: [""]
+  resources: ["configmaps"]
+  resourceNames: ["trainee-names"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: viking-progress-names
+  namespace: welcome
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: viking-progress-names
+subjects:
+- kind: ServiceAccount
+  name: viking-progress
+  namespace: viking
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: viking-progress
+  namespace: viking
+  labels:
+    app: viking-progress
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: viking-progress
+  template:
+    metadata:
+      labels:
+        app: viking-progress
+    spec:
+      serviceAccountName: viking-progress
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: viking-progress
+        image: ghcr.io/songlaa/viking-progress:0.1.0
+        env:
+        - name: TEACHER_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: teacher-token
+              key: token
+        - name: LINK_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: viking-link
+              key: secret
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+        resources:
+          requests:
+            cpu: 20m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: viking-progress
+  namespace: viking
+spec:
+  selector:
+    app: viking-progress
+  ports:
+  - port: 80
+    targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: viking-progress
+  namespace: viking
+spec:
+  ingressClassName: haproxy
+  rules:
+  - host: viking.training.cluster.songlaa.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: viking-progress
+            port:
+              number: 80
+  tls:
+  - hosts:
+    - viking.training.cluster.songlaa.com
