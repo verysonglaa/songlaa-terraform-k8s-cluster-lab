@@ -56,15 +56,15 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: metadata.namespace
+        - name: VIKING_URL
+          value: https://viking.training.cluster.songlaa.com
+        - name: VIKING_SECRET
+          value: viking/viking-link
         # TRAINING_LINKS ("Name=https://url,..."), written by deliver/deploy/deploy.sh, not managed by Argo CD
         envFrom:
         - configMapRef:
             name: welcome-config
             optional: true
-        - name: VIKING_URL
-          value: https://viking.training.cluster.songlaa.com
-        - name: VIKING_SECRET
-          value: viking/viking-link
         image: ghcr.io/songlaa/welcome-training-app:1.1.0
         imagePullPolicy: IfNotPresent
         name: welcome
