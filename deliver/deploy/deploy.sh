@@ -44,7 +44,26 @@ fi
 # --- terraform ---------------------------------------------------------------------------------
 step "terraform apply"
 terraform init -input=false -upgrade >/dev/null
+
+# Reuse the wildcard certificate of the previous cluster (Let's Encrypt rate limits). Only for a new
+# cluster: an existing one already has the secret.
+RESTORE=module.training-cluster.kubernetes_secret_v1.wildcard_restore[0]
+unset TF_VAR_wildcard_tls_backup
+if ! terraform state list 2>/dev/null | grep -q 'hcloud_server.controlplane'; then
+  if ./cert-backup.sh check 14; then
+    TF_VAR_wildcard_tls_backup=$(cat certs/wildcard.json)
+    export TF_VAR_wildcard_tls_backup
+    echo "    the new cluster reuses the backed up wildcard certificate"
+  else
+    echo "    cert-manager requests a new wildcard certificate from Let's Encrypt"
+  fi
+fi
 terraform apply -input=false -auto-approve -var-file prod.tfvars
+# forget the restored secret, cert-manager owns it now (later runs must not delete it)
+if terraform state list 2>/dev/null | grep -qF "$RESTORE"; then
+  terraform state rm "$RESTORE" >/dev/null
+fi
+unset TF_VAR_wildcard_tls_backup
 
 mkdir -p "$(dirname "$KUBECONFIG_FILE")"
 (umask 077 && terraform output -raw training-kubeconfig > "$KUBECONFIG_FILE")
@@ -79,6 +98,9 @@ wait_until "Kubernetes API" kubectl get --raw /readyz
 wait_until "all Argo CD applications Synced/Healthy" apps_ready
 wait_until "wildcard certificate" kubectl -n cert-manager wait certificate/songlaa-wildcard --for=condition=Ready --timeout=5s
 wait_until "all webshells available" webshells_ready
+
+step "backing up the wildcard certificate"
+./cert-backup.sh save || echo "    WARNING: certificate backup failed"
 
 # --- welcome page links ------------------------------------------------------------------------
 CONTAINER_TRAINING_URL=${CONTAINER_TRAINING_URL:-https://container-training.songlaa.com}

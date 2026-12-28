@@ -41,6 +41,9 @@ module "training-cluster" {
   # (runner / deliver/runner/kubeconfig.sh), and webshell credentials are shared with trainees.
   cluster_admin = []
 
+  # set by deploy.sh from certs/wildcard.json (backup of the previous cluster)
+  wildcard_tls_backup = var.wildcard_tls_backup
+
   location    = var.location
   networkzone = var.networkzone # must be compatible with the location (ap-southeast for sin )
 

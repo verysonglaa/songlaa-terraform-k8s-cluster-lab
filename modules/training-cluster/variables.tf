@@ -238,3 +238,10 @@ variable "first_install" {
   description = "Indicate if this is the very first installation. RKE2 needs to handle the first controlplane node special when its the initial installation"
 }
 
+
+variable "wildcard_tls_backup" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "JSON backup of the songlaa-wildcard secret (kubectl get secret -o json). If set, the secret is restored before cert-manager starts, so no new Let's Encrypt certificate is requested."
+}

@@ -5,6 +5,7 @@ terraform.tfstate.backup
 terraform.tfstate.*.backup
 .terraform.lock.hcl
 deliver/deploy/current_instance/
+deliver/deploy/certs/
 modules/training-cluster/output/
 kubectl*
 

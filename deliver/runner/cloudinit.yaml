@@ -65,6 +65,14 @@ write_files:
   content: |
     dns_cloudflare_api_token = ${cloudflare_api_token}
 
+%{ if letsencrypt_backup != "" ~}
+# certbot state of the previous runner (deliver/backup-certs.sh), restored to avoid a new certificate
+- path: /opt/runner/letsencrypt-backup.tgz
+  permissions: "0600"
+  encoding: b64
+  content: ${letsencrypt_backup}
+
+%{ endif ~}
 - path: /etc/letsencrypt/renewal-hooks/deploy/haproxy.sh
   permissions: "0755"
   content: |
@@ -96,7 +104,11 @@ write_files:
 
     systemctl restart ssh
 
-    # Let's Encrypt via Cloudflare DNS-01 (no inbound port 80 needed)
+    # Let's Encrypt via Cloudflare DNS-01 (no inbound port 80 needed). With a restored backup certbot
+    # keeps the existing certificate until it is due for renewal.
+    if [ -f /opt/runner/letsencrypt-backup.tgz ]; then
+      tar xzf /opt/runner/letsencrypt-backup.tgz -C /etc/letsencrypt && rm /opt/runner/letsencrypt-backup.tgz
+    fi
     for i in $(seq 1 10); do
       certbot certonly --dns-cloudflare --dns-cloudflare-credentials /etc/letsencrypt/cloudflare.ini \
         --dns-cloudflare-propagation-seconds 30 --non-interactive --agree-tos \
@@ -104,6 +116,10 @@ write_files:
         --deploy-hook /etc/letsencrypt/renewal-hooks/deploy/haproxy.sh && break
       sleep 30
     done
+    # the deploy hook only runs for new certificates
+    if [ ! -f /etc/haproxy/certs/runner.pem ] && [ -d /etc/letsencrypt/live/${hostname} ]; then
+      RENEWED_LINEAGE=/etc/letsencrypt/live/${hostname} /etc/letsencrypt/renewal-hooks/deploy/haproxy.sh
+    fi
     systemctl enable haproxy
     systemctl restart haproxy
 

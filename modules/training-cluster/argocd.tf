@@ -90,6 +90,9 @@ resource "helm_release" "argocd-applications" {
   namespace  = kubernetes_namespace_v1.argocd.metadata.0.name
   version    = "2.0.10"
 
+  # the restored wildcard secret must exist before cert-manager sees the Certificate
+  depends_on = [kubernetes_secret_v1.wildcard_restore]
+
   values = [
     templatefile("${path.module}/manifests/argocd/applications/base/applications.yaml", {
       namespace = helm_release.argocd.namespace

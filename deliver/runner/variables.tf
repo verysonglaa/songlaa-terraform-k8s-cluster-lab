@@ -54,3 +54,9 @@ variable "letsencrypt_email" {
   type    = string
   default = "gabriel@songlaa.com"
 }
+
+variable "letsencrypt_backup_file" {
+  type        = string
+  default     = "~/.config/songlaa/certs/runner-letsencrypt.tgz"
+  description = "certbot backup of a previous runner (written by deliver/backup-certs.sh). If it exists, a new runner reuses its certificate."
+}

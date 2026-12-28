@@ -88,3 +88,10 @@ variable "user_vm_node_type" {
   default     = "cpx12" # 1 vCPU/2 GB, available in sin and nbg1
   description = "machine type to use for the vm"
 }
+
+variable "wildcard_tls_backup" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "JSON backup of the wildcard certificate secret, set by deploy.sh (TF_VAR_wildcard_tls_backup)"
+}

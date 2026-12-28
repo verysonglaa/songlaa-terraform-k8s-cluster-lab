@@ -23,6 +23,9 @@ if ! $YES; then
   [[ $answer == [yY] ]] || { echo "Canceled."; exit 1; }
 fi
 
+step "backing up the wildcard certificate"
+KUBECONFIG=$KUBECONFIG_FILE timeout 60 ./cert-backup.sh save || echo "    WARNING: no certificate backup (cluster not reachable?), a rebuild may request a new one"
+
 step "terraform destroy"
 if ! terraform destroy -input=false -auto-approve -var-file prod.tfvars; then
   # Usually the Kubernetes API is already gone or hangs (e.g. Argo CD finalizers). The in-cluster

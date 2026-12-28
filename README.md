@@ -218,10 +218,28 @@ grep '^user3,' deliver/deploy/current_instance/accounts.csv | cut -d, -f5
 
 Your other kubectl contexts stay untouched. `deliver/deploy/current_instance/` is not tracked by git; run `fetch-accounts.sh` again after re-creating the files on the runner. Both scripts accept `RUNNER_KEY=<ssh key>` and `RUNNER_IP=<ip>` (if local DNS is stale).
 
-### After the training
+### Let's Encrypt certificates
+
+Let's Encrypt issues at most 5 certificates for the same names per week. To survive several rebuilds, the certificates are backed up and reused:
+
+* `deploy.sh` saves the cluster wildcard certificate (`*.training.cluster.songlaa.com`) to `deliver/deploy/certs/wildcard.json` on the runner once it is issued, `destroy.sh` saves it again before destroying the cluster (`cert-backup.sh save`).
+* For a new cluster, `deploy.sh` passes the backup to Terraform if it is valid for at least 14 more days. Terraform restores the secret before Argo CD deploys cert-manager; cert-manager keeps it and only renews it 30 days before expiry.
+* `deliver/backup-certs.sh` (laptop) copies the wildcard backup and the certbot state of the runner to `~/.config/songlaa/certs/` (private keys, `chmod 700`, never commit). `setup-training.sh` and `teardown-training.sh` call it; a new runner reuses `runner-letsencrypt.tgz` through its cloud-init.
+
+Check: `openssl s_client -connect welcome.training.cluster.songlaa.com:443 </dev/null 2>/dev/null | openssl x509 -noout -serial -enddate` shows the same serial after a rebuild.
+
+### After the training (laptop)
 
 ```bash
-cd ~/lab/deliver/deploy && ./destroy.sh   # on the runner
+deliver/teardown-training.sh   # backs up the certificates, destroys cluster and runner, removes context and account files
+```
+
+Or step by step:
+
+```bash
+deliver/backup-certs.sh                    # laptop
+cd ~/lab/deliver/deploy && ./destroy.sh    # on the runner
+deliver/backup-certs.sh                    # laptop, picks up the backup written by destroy.sh
 ```
 
 `destroy.sh` runs `terraform destroy` (if the cluster API hangs, it drops the in-cluster resources from the state and retries) and deletes DNS records left behind by external-dns/cert-manager (`cleanup-dns.sh --dry-run` shows them). On the laptop, remove the context with `deliver/runner/kubeconfig.sh --remove` and delete `deliver/deploy/current_instance/`. Destroy the runner as well if no training is coming up (`deliver/runner`: `terraform destroy`).

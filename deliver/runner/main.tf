@@ -56,6 +56,7 @@ resource "hcloud_server" "runner" {
     ssh_public_keys      = local.ssh_public_keys
     code_server_passwd   = random_password.code_server.result
     cloudflare_api_token = var.cloudflare_api_token
+    letsencrypt_backup   = fileexists(pathexpand(var.letsencrypt_backup_file)) ? filebase64(pathexpand(var.letsencrypt_backup_file)) : ""
   })
 
   lifecycle {

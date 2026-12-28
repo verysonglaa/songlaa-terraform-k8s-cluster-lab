@@ -5,6 +5,7 @@
 #   3. writes prod.tfvars and emails.txt on the runner and runs deploy.sh there
 #   4. copies the account files to deliver/deploy/current_instance/ and adds the kubectl context
 #   5. prints the accounts, websites, Argo CD password and the teacher access
+# Certificates from ~/.config/songlaa/certs (deliver/backup-certs.sh) are reused, see README.
 #
 # Usage: deliver/setup-training.sh
 # Answers can be preset with env vars (no prompt then):
@@ -120,6 +121,12 @@ echo "    ok ($((SECONDS - start))s)"
 step "runner: lab.env, prod.tfvars and emails.txt"
 rssh 'mkdir -p ~/.config/songlaa && umask 077 && cat > ~/.config/songlaa/lab.env' <"$LAB_ENV"
 rssh 'cd ~/lab && git pull -q --ff-only'
+cert_dir=${CERT_DIR:-$HOME/.config/songlaa/certs}
+if [[ -s $cert_dir/wildcard.json ]]; then
+  # deploy.sh reuses it for a new cluster if it is still valid for 14 days
+  rssh 'mkdir -p ~/lab/deliver/deploy/certs && umask 077 && cat > ~/lab/deliver/deploy/certs/wildcard.json' <"$cert_dir/wildcard.json"
+  echo "    copied the wildcard certificate backup to the runner"
+fi
 rssh 'cat > ~/lab/deliver/deploy/prod.tfvars' <<EOF
 # written by deliver/setup-training.sh ($TRAINING, $(date '+%Y-%m-%d'))
 user-vms-enabled            = false
@@ -140,6 +147,9 @@ step "cluster: deploy.sh on the runner (output follows)"
 rssh "cd ~/lab/deliver/deploy && CONTAINER_TRAINING_URL=$container_url KUBERNETES_TRAINING_URL=$training_url TRAINING_LINKS='$links' ./deploy.sh -y"
 
 # --- laptop ------------------------------------------------------------------------------------
+step "laptop: certificate backups"
+RUNNER_IP=$runner_ip "$ROOT/deliver/backup-certs.sh"
+
 step "laptop: account files and kubectl context"
 RUNNER_IP=$runner_ip "$ROOT/deliver/runner/fetch-accounts.sh"
 ask USE_CONTEXT "Switch kubectl to context songlaa-training now? (y/n)" y
