@@ -58,3 +58,57 @@ spec:
         !(t.?key.orValue('') in ['node-role.kubernetes.io/master', 'node-role.kubernetes.io/control-plane']) &&
         !(t.?key.orValue('') == '' && t.?operator.orValue('') == 'Exists'))
     message: Pods in trainee namespaces may not use tolerations which schedule on control plane nodes.
+---
+# Hostnames of trainee Ingresses, HTTPRoutes and Gateway listeners must belong to the trainee
+# (<name>-userN.<domain> or userN.<domain>), otherwise a trainee could take over the host of the
+# welcome page or of another trainee. Rules without a host would catch all hosts.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-trainee-hostnames
+  annotations:
+    policies.kyverno.io/title: Restrict trainee hostnames
+    policies.kyverno.io/description: >-
+      Ingress, HTTPRoute and Gateway hostnames in trainee namespaces must contain the trainee name.
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+      - key: user
+        operator: Exists
+    resourceRules:
+    - apiGroups: [networking.k8s.io]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [ingresses]
+    - apiGroups: [gateway.networking.k8s.io]
+      apiVersions: ["*"]
+      operations: [CREATE, UPDATE]
+      resources: [httproutes, gateways]
+  variables:
+  - name: pattern
+    expression: >-
+      '^([a-z0-9-]+-)?' + namespaceObject.metadata.labels['user'] + '\\.training\\.cluster\\.songlaa\\.com$'
+  validations:
+  - expression: >-
+      object.kind != 'Ingress' ||
+      (object.spec.?rules.orValue([]).all(r, r.?host.orValue('').matches(variables.pattern)) &&
+       object.spec.?tls.orValue([]).all(t, t.?hosts.orValue([]).all(h, h.matches(variables.pattern))) &&
+       !has(object.spec.defaultBackend))
+    messageExpression: >-
+      'Ingress hosts must look like <name>-' + namespaceObject.metadata.labels['user'] +
+      '.training.cluster.songlaa.com, every rule needs a host and defaultBackend is not allowed.'
+  - expression: >-
+      object.kind != 'HTTPRoute' ||
+      (size(object.spec.?hostnames.orValue([])) > 0 &&
+       object.spec.hostnames.all(h, h.matches(variables.pattern)))
+    messageExpression: >-
+      'HTTPRoute hostnames are required and must look like <name>-' + namespaceObject.metadata.labels['user'] +
+      '.training.cluster.songlaa.com.'
+  - expression: >-
+      object.kind != 'Gateway' ||
+      object.spec.listeners.all(l, l.?hostname.orValue('') in ['', '*'] || l.hostname.matches(variables.pattern))
+    messageExpression: >-
+      'Gateway listener hostnames must be empty or look like <name>-' + namespaceObject.metadata.labels['user'] +
+      '.training.cluster.songlaa.com.'

@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - namespace.yaml
+  - gateway-api.yaml
 
 helmCharts:
   - name: haproxy-ingress

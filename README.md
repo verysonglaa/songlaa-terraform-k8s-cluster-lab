@@ -37,7 +37,7 @@ The [Hetzner Cloud Controller Manager](https://github.com/hetznercloud/hcloud-cl
 
 ### Ingress: HAProxy
 
-[HAProxy Kubernetes Ingress](https://github.com/haproxytech/helm-charts/tree/main/kubernetes-ingress) is the only ingress controller and `haproxy` the default IngressClass.
+[haproxy-ingress](https://haproxy-ingress.github.io) is the only ingress controller and `haproxy` the default IngressClass. It also implements the [Gateway API](https://haproxy-ingress.github.io/docs/configuration/gateway-api/) (GatewayClass `haproxy`; Gateway and HTTPRoute, without filters and without status), trainees may manage Gateways and HTTPRoutes in their namespaces.
 
 ### Storage: Longhorn
 
@@ -59,6 +59,7 @@ The [Hetzner Cloud Controller Manager](https://github.com/hetznercloud/hcloud-cl
 * no extra capabilities except `NET_BIND_SERVICE`/`CAP_CHOWN`
 * no tolerations for control plane nodes
 * optional: no privileged containers (see [Trainings](#trainings))
+* hostnames of Ingresses, HTTPRoutes and Gateway listeners must belong to the trainee (`<name>-userN.<domain>` or `userN.<domain>`), so nobody can take over the welcome page or the host of another trainee
 * `sync-secrets.yaml` copies the wildcard certificate into labeled namespaces and the Cloudflare token into `external-dns`
 
 ## Security
