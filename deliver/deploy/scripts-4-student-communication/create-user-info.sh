@@ -98,8 +98,8 @@ $webshell
 User: $user
 Password: $password
 
-Headlamp (read-only Kubernetes UI): https://kubedashboard.$LAB_DOMAIN
-Token: $headlamp_token
+Headlamp (Kubernetes UI): https://kubedashboard.$LAB_DOMAIN
+You log in with your own token, see the troubleshooting lab.
 
 The slides used during the training are available here:
 $SLIDES
@@ -127,7 +127,7 @@ Generated $(date '+%Y-%m-%d %H:%M %Z'). Accounts: $count ($TEACHER_ACCOUNTS teac
 - user: admin
 - password: $argocd_password
 
-## Headlamp (read-only, no Secrets)
+## Headlamp (read-only token for demos, trainees use their own token)
 
 - https://kubedashboard.$LAB_DOMAIN
 - token: $headlamp_token

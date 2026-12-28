@@ -1,135 +1,93 @@
-# Songlaa Kubernetes Training Cluster Setup with Terraform
+# songlaa training cluster (Terraform)
 
-## Overview
+Creates the Kubernetes cluster for the songlaa container and Kubernetes trainings on [Hetzner Cloud](https://www.hetzner.com/cloud) with [RKE2](https://docs.rke2.io/), and a webshell for every trainee.
 
-This setup provisions a Kubernetes Cluster to be used with our trainings.
+* **Terraform** (`modules/training-cluster`, run from `deliver/deploy`): servers for the controlplanes and workers, private network, load balancer for the Kubernetes API and RKE2, firewall, DNS records in Cloudflare, cluster CAs, and Argo CD with the ApplicationSets for the trainees.
+* **Argo CD** (`deploy/`): platform components (ingress, certificates, storage, policies, dashboards) and the per-trainee environments (`charts/user-env`, webshell chart from [songlaa/webshell-env](https://github.com/songlaa/webshell-env)). Argo CD reads this repository, so it must stay public.
+* **Runner** (`deliver/runner`): small VM in Hetzner that runs Terraform, reachable only on port 443 (works behind restrictive corporate networks).
 
-We use [Hetzner](https://www.hetzner.com/cloud) as our cloud provider and [RKE2](https://docs.rke2.io/) to create the kubernetes cluster. [Kubernetes Cloud Controller Manager for Hetzner Cloud](https://github.com/hetznercloud/hcloud-cloud-controller-manager) to provision lobalancer from a Kubernetes service (type `Loadbalancer`) objects and also configure the networking & native routing for the Kubernetes cluster network traffic.
+## Trainings
 
-In order to deploy our songlaa Kubernetes Cluster the following steps are necessary:
+`deliver/setup-training.sh` covers two variants:
 
-1. Terraform to deploy base infrastructure
-   * VM's for controlplane and worker nodes
-   * Network
-   * Loadbalancer for Kubernetes API and RKE2
-   * Firewall
-   * Hetzner Cloud Controller Manager for the Kubernetes Cluster Networking
-2. Terraform to deploy and then bootstrap ArgoCD using our [training-setup](https://github.com/verysonglaa/training-setup)
-3. ArgoCD to deploy resources student/user resources and other components like
-   * Storage provisioner (Longhorn)
-   * Ingresscontroller
-   * Cert-Manager
-   * etc
+| Variant | Trainings | Docker in the webshell |
+|---|---|---|
+| `standard` | Container training, Kubernetes training | dind (privileged) |
+| `security` | Container security training, Kubernetes security training | rootless dind |
 
-## Docker and Kubernetes Training Changes
-Repo Should be public because of argo.
+Rootless dind needs unprivileged user namespaces on the workers; the worker cloud-init allows them for rootless clusters (Ubuntu 24.04 restricts them by default).
 
-### Todo
+Kyverno can block privileged containers per training: enable `priviledged-containers.yaml` (no privileged containers) or `priviledged-containers-exclude-rootless.yaml` (only rootless dind) in `deploy/kyverno-policies/kustomization.yaml`.
 
-* Create Cloudflare and Hetzner tokens and put them into `~/.config/songlaa/lab.env` as `TF_VAR_*` (see [Usage](#usage))
-* Cluster size: account for ~ 3GB per user in RAM on Host (3 User/8GB), check current Hetzner availability via the API (`/v1/server_types`, `locations[].available`). Default location is Singapore (`sin`).
-* Put the trainee e-mails into `deliver/deploy/scripts-4-student-communication/emails.txt` (see [Usage](#usage))
+Sizing: plan about 3 GB RAM per trainee on the workers (cpx42: about 6 webshells). Check the availability of the server types in a location with the Hetzner API (`/v1/server_types`, `locations[].available`).
 
+## Components
 
-Plain Container:
-* enable-dind
-* apply kyverno policy "privileged containers"
+### Argo CD
 
-Plain Kubernetes:
-* disable-dind
-* apply kyverno policy "privileged containers"
+Deploys the platform components and the trainee environments. There is only the local `admin` account (password in `current_instance/teacher.md`). Trainees have no Argo CD accounts: whoever can create applications in the `default` project can deploy cluster-scoped resources.
 
+### external-dns and cert-manager
 
-Kubernetes Intro:
+[external-dns](https://github.com/kubernetes-sigs/external-dns) creates the DNS records in Cloudflare. [cert-manager](https://cert-manager.io/) issues the wildcard certificate `*.training.cluster.songlaa.com` from Let's Encrypt with a Cloudflare DNS-01 challenge (`ClusterIssuer` `letsencrypt-prod-songlaa`). Kyverno copies the certificate into every namespace labeled `certificate-wildcard=true`.
 
-* enable-dind
-* enable docker-rootless
-* apply kyverno policy "privileged containers - excluded images"
+### Hetzner Cloud Controller Manager
 
-Kubernetes Security:
+The [Hetzner Cloud Controller Manager](https://github.com/hetznercloud/hcloud-cloud-controller-manager) creates load balancers for Services of type `LoadBalancer` and the routes between the nodes.
 
-* enable-dind
-* apply kyverno policy "privileged containers"
+### Ingress: HAProxy
 
-The Kyverno policies are enabled in `deploy/kyverno-policies/kustomization.yaml`. Then run `deliver/deploy/deploy.sh` (see [Usage](#usage)).
+[HAProxy Kubernetes Ingress](https://github.com/haproxytech/helm-charts/tree/main/kubernetes-ingress) is the only ingress controller and `haproxy` the default IngressClass.
 
-### Components
+### Storage: Longhorn
 
-#### argocd
+[Longhorn](https://longhorn.io/) provides volumes from the local disks of the nodes (default StorageClass `longhorn`, 2 replicas). Hetzner volumes are not used: a server can attach at most 16 volumes.
 
-ArgoCD is used to deploy components (e.g.) onto the cluster. ArgoCD is also used for the training itself.
+### Headlamp
 
-There is only the local `admin` account (password: `terraform output -raw argocd-admin-password`, also in `current_instance/teacher.md`). Trainees have no Argo CD accounts: anyone who can create applications in the `default` project can deploy cluster-scoped resources and is effectively cluster-admin.
+[Headlamp](https://headlamp.dev) at https://kubedashboard.training.cluster.songlaa.com is the Kubernetes UI. Trainees log in with a token of their own service account (`kubectl create token userN-webshell`, troubleshooting lab) and see what their RBAC allows. For demos, `current_instance/teacher.md` contains a read-only token: built-in `view` ClusterRole without Secrets, plus read access to namespaces, nodes, PVs, storage and ingress classes.
 
-#### external-dns
+### Image pulls
 
-We use external dns to add records to cloudflare.
+* Node images: the RKE2 [embedded registry mirror](https://docs.rke2.io/install/registry_mirror) (Spegel) shares images between the nodes over the private network, so the webshell image (~3 GB) and the lab images are pulled from the internet once per cluster. Docker Hub images go through `mirror.gcr.io` (`/etc/rancher/rke2/registries.yaml`). The `latest` tag is not shared, use pinned tags or digests.
+* Trainee images: `docker pull` in the webshell runs in the dind daemon of the trainee, which has its own image store. It uses `mirror.gcr.io` as registry mirror, which avoids the Docker Hub rate limit (100 pulls per 6 hours and IP).
 
-#### cert-manager
+### Kyverno
 
-[Cert Manager](https://cert-manager.io/) is used to issue Certificates (Let's Encrypt).
-The [ACME Webhook for the hosttech DNS API](https://github.com/piccobit/cert-manager-webhook-hosttech) is used for `dns01` challenges with our DNS provider.
-
-The following `ClusterIssuer` are available:
-
-* `letsencrypt-prod-songlaa`: for dns01 challenge using cloudflare provider. The api-token is stored in cert-manager namespace
-
-#### Hetzner Kubernetes Cloud Controller Manager
-
-The [Kubernetes Cloud Controller Manager for Hetzner Cloud](https://github.com/hetznercloud/hcloud-cloud-controller-manager) is deployed and allows to provision LoadBalancer based on Services with type `LoadBalancer`.
-The Cloud Controller Manager is also resposible to create all the necessary routes between the Kubernete Nodes. See [Network Support](https://github.com/hetznercloud/hcloud-cloud-controller-manager#networks-support) for details.
-
-#### Headlamp
-
-[Headlamp](https://headlamp.dev) replaces the archived Kubernetes Dashboard at https://kubedashboard.training.cluster.songlaa.com. Trainees log in with the shared token `kubectl -n headlamp get secret read-only-user-token -o jsonpath='{.data.token}' | base64 -d`. It is bound to the built-in `view` ClusterRole (no Secrets) plus read access to namespaces, nodes, PVs, storage and ingress classes.
-
-#### Ingresscontroller: haproxy
-
-[haproxy](https://github.com/haproxytech/helm-charts/tree/main/kubernetes-ingress) is used as ingress controller. `haproxy` is the default IngressClass
-
-#### Longhorn
-
-[Longhorn](https://longhorn.io/) provides storage from the local disks of the nodes. `longhorn` is the only default StorageClass (2 replicas per volume). Hetzner Volumes (hcloud CSI) are not used: a server can attach at most 16 volumes, which is too few for several trainees per worker.
-
-#### Image pulls
-
-* Node images: the RKE2 [embedded registry mirror](https://docs.rke2.io/install/registry_mirror) (Spegel) shares images between the nodes over the private network, so the webshell image (~3 GB) and the lab images are pulled from the internet only once per cluster. Docker Hub images go through `mirror.gcr.io` (`/etc/rancher/rke2/registries.yaml`). The `latest` tag is not shared, use pinned tags or digests.
-* Trainee images: `docker pull` in the webshell runs in the dind daemon of the trainee, which has its own image store. The webshell chart starts it with `--registry-mirror=https://mirror.gcr.io`, which avoids the Docker Hub rate limit (100 pulls per 6 hours and IP).
-
-#### Kyverno
-
-[Kyverno](https://kyverno.io) (>= 1.20, CEL-based `ValidatingPolicy`/`GeneratingPolicy` only) enforces the trainee rules in `deploy/kyverno-policies`. Trainee namespaces are selected by their `user` label:
+[Kyverno](https://kyverno.io) (CEL-based `ValidatingPolicy`/`GeneratingPolicy`) enforces the trainee rules in `deploy/kyverno-policies` for namespaces with a `user` label:
 
 * no extra capabilities except `NET_BIND_SERVICE`/`CAP_CHOWN`
-* no tolerations for control plane nodes (including key-less `Exists` tolerations)
-* optional per training: `priviledged-containers.yaml` or `priviledged-containers-exclude-rootless.yaml`
-* `sync-secrets.yaml` clones the wildcard certificate into namespaces labeled `certificate-wildcard=true`, and the Cloudflare token into `external-dns`. This replaces config-syncer.
+* no tolerations for control plane nodes
+* optional: no privileged containers (see [Trainings](#trainings))
+* `sync-secrets.yaml` copies the wildcard certificate into labeled namespaces and the Cloudflare token into `external-dns`
 
-### Security
+## Security
 
-* Nodes: the Hetzner firewall only opens NodePorts (needed for the trainings). There is no SSH; cluster traffic (incl. RKE2 joins) uses the private network.
-* Pods outside `kube-system` cannot reach the Hetzner metadata service (`deny-cloud-metadata` CiliumClusterwideNetworkPolicy, installed by RKE2 at bootstrap). The node user_data contains the RKE2 token, and on controlplanes also the Hetzner token and the cluster CA keys. Workers no longer carry the Hetzner token.
-* Trainee webshells have no cluster-wide permissions (`cluster_admin = []` in `deliver/deploy/main.tf`, also for the teacher account `user1`); teachers use the admin kubeconfig. Trainees have no Argo CD accounts.
-* RKE2 installs no ingress controller of its own (`ingress-controller: none`, RKE2 >= 1.36 would add Traefik as a second default IngressClass); HAProxy ingress is the only one.
-* Trainees are isolated from each other: their namespaces only accept traffic from the same trainee's namespaces and from the ingress controller (`charts/user-env/templates/networkpolicies.yaml`).
-* Argo CD ships its upstream NetworkPolicies (chart >= 10).
-* The Kubernetes API (LB, ports 443/6443) is public but requires the Terraform-generated client certificate.
-* Privileged dind (non-rootless trainings) lets a trainee escape to the node. Use rootless dind plus the matching Kyverno policy when this matters.
+* Nodes: the Hetzner firewall only opens the NodePorts (used in the trainings). There is no SSH; cluster traffic, including RKE2 joins, uses the private network.
+* Pods outside `kube-system` cannot reach the Hetzner metadata service (`deny-cloud-metadata` CiliumClusterwideNetworkPolicy). The user_data of the controlplanes contains the Hetzner token and the cluster CA keys; workers only get the RKE2 token.
+* Trainee webshells have no cluster-wide permissions (`cluster_admin = []` in `deliver/deploy/main.tf`, also for the teacher account `user1`); teachers use the admin kubeconfig.
+* Trainees cannot reach each other: the CiliumNetworkPolicy `trainee-isolation` in every trainee namespace denies ingress from the namespaces of other trainees. It denies only, so the NetworkPolicies of the labs behave like on any other cluster. Argo CD recreates it if a trainee deletes it.
+* RKE2 installs no ingress controller of its own (`ingress-controller: none`).
+* The Kubernetes API (load balancer, ports 443 and 6443) is public but requires the client certificate generated by Terraform.
+* Privileged dind (`standard`) lets a trainee escape to the node. Use the `security` variant (rootless dind) and the matching Kyverno policy when this matters.
+* The viking progress app may run `docker` commands in the webshells (`pods/exec`) only through a RoleBinding in each trainee namespace.
 
-## Training Environment
+## Training environment
 
-The training environment contains the following per student/user:
+Every trainee (`userN`) gets:
 
-* Credentials
-* All necessary namespaces
-* RBAC to access the namespaces
-* a [webshell](https://github.com/songlaa/webshell-env) per student/user: VS Code in the browser (code-server) with docker (Docker-in-Docker sidecar), kubectl and other tools. Ports of the trainee's containers are reachable in the browser via `https://userN.<cluster>/proxy/<port>/`.
+* namespaces `userN`, `userN-quota` (ResourceQuota lab), `userN-monitoring` and `userN-psa` (Pod Security `restricted`)
+* a [webshell](https://github.com/songlaa/webshell-env): VS Code in the browser (code-server) with Docker (dind sidecar), kubectl and the other lab tools. Ports of the trainee's containers are reachable at `https://userN.training.cluster.songlaa.com/proxy/<port>/`.
 
-It is deployed with ArgoCD using ApplicationSets. The ApplicationSets are deployed with Terraform
+The environments are deployed by Argo CD ApplicationSets, which Terraform creates.
 
-### Access to the training environment
+### Welcome page
 
-There is a welcome page ([songlaa/welcome-training-app](https://github.com/songlaa/welcome-training-app)) at `https://welcome.training.cluster.songlaa.com/?token=<token>`. It lists every trainee account with webshell URL, password and training links, trainees enter their name to claim an account. The teacher view `https://welcome.training.cluster.songlaa.com/teacher?token=<teacher token>` also shows admin accounts and the webshell status. Both tokens are in `current_instance/teacher.md`. The training links come from the ConfigMap `welcome/welcome-config`, which `deploy.sh` writes.
+The welcome page ([songlaa/welcome-training-app](https://github.com/songlaa/welcome-training-app)) at `https://welcome.training.cluster.songlaa.com/?token=<token>` lists every trainee account with webshell URL, password and links to the trainings and to the trainee's viking. Trainees enter their name to claim an account. The teacher view `/teacher?token=<teacher token>` also shows the admin accounts, the webshell status and a link to the viking overview. Both tokens are in `current_instance/teacher.md`. The training links come from the ConfigMap `welcome/welcome-config`, which `deploy.sh` writes.
+
+### Vikings (lab progress)
+
+[songlaa/viking-progress](https://github.com/songlaa/viking-progress) at `https://viking.training.cluster.songlaa.com` shows every trainee a viking boat (container training) and a house on an island (Kubernetes training) that grow with the finished labs. The teacher overview `/teacher` shows all trainees and how many finished each lab. The app checks the dind daemon (`docker ps`, `images`, `volumes`) and the trainee namespaces every minute; trainees can choose names and colors in the ConfigMap `viking` (ConfigMap lab).
 
 ## Usage
 
@@ -185,9 +143,9 @@ vi prod.tfvars                                   # count-students, worker_count,
 * runs `terraform apply` and writes the kubeconfig to `~/.kube/training-cluster-config`
 * waits until all Argo CD applications are healthy, the wildcard certificate is issued and all webshells run
 * writes `~/lab/deliver/deploy/current_instance/` (only readable by you, not in git):
-  * `email-templates.txt`: one e-mail per trainee with webshell credentials, training links and the Headlamp token
-  * `accounts.csv`: all accounts (`user,role,name,email,password,webshell,container_training,kubernetes_training`)
-  * `teacher.md`: Argo CD admin password, Headlamp token, welcome page access, links to the teacher areas of the training sites
+  * `email-templates.txt`: one e-mail per trainee with webshell credentials, training links and the personal viking link
+  * `accounts.csv`: all accounts (`user,role,name,email,password,webshell,container_training,kubernetes_training,viking`)
+  * `teacher.md`: Argo CD admin password, read-only Headlamp token for demos, welcome page and viking teacher access, links to the teacher areas of the training sites
 
 Re-create the files any time (e.g. after editing `emails.txt`) with `./scripts-4-student-communication/create-user-info.sh`.
 
@@ -246,28 +204,20 @@ deliver/backup-certs.sh                    # laptop, picks up the backup written
 
 ### Addendum: dedicated trainee VMs (currently not used)
 
-The upcoming trainings run without dedicated trainee VMs (`user-vms-enabled = false`, `user-vms-unattached-enabled = false`). The Terraform support is still there (`modules/training-cluster/modules/student-vms`, outputs `student-vm-ips` and `student-vm-ssh-keys`), but the scripts no longer write SSH connection details for them. If a training needs them again, enable the variables in `prod.tfvars` and extend `create-user-info.sh` with the IP and private key per account (from the two outputs above).
+The upcoming trainings run without dedicated trainee VMs (`user-vms-enabled = false`, `user-vms-unattached-enabled = false`). The Terraform support is still there (`modules/training-cluster/modules/student-vms`, outputs `student-vm-ips` and `student-vm-ssh-keys`), but the scripts don't write SSH connection details for them. If a training needs them again, enable the variables in `prod.tfvars` and extend `create-user-info.sh` with the IP and private key per account (from the two outputs above).
 
 ## Troubleshooting
 
-The kubeconfig is written to `~/.kube/training-cluster-config` by `deploy.sh` (`terraform output -raw training-kubeconfig`).
+The admin kubeconfig is on the runner in `~/.kube/training-cluster-config` (`deploy.sh` writes it from `terraform output -raw training-kubeconfig`); on the laptop use `deliver/runner/kubeconfig.sh`.
 
-For node-level debugging, SSH to a node from inside Hetzner, e.g. from the runner. Use the Terraform-generated key from the state:
-
-```bash
-terraform state pull | jq -r '.resources[] | select(.type=="tls_private_key" and .name=="terraform") | .instances[0].attributes.private_key_openssh' > ~/.ssh/lab_node && chmod 600 ~/.ssh/lab_node
-server1=$(terraform state pull | jq -r '.resources[] | select(.type == "hcloud_server" and .name == "controlplane") | .instances[0].attributes.ipv4_address')
-ssh -i ~/.ssh/lab_node root@$server1
-```
-
-<https://docs.rke2.io/cluster_access>
+The nodes have no SSH. For node-level debugging start a privileged pod on the node:
 
 ```bash
-export KUBECONFIG=/etc/rancher/rke2/rke2.yaml
+kubectl debug node/training-worker-0 -it --profile=sysadmin --image=mirror.gcr.io/alpine:3.25 -- chroot /host bash
 export PATH=$PATH:/var/lib/rancher/rke2/bin
-kubectl get pods --all-namespaces
-helm ls --all-namespaces
-
 export CRI_CONFIG_FILE=/var/lib/rancher/rke2/agent/etc/crictl.yaml
-/var/lib/rancher/rke2/bin/crictl ps
+crictl ps
+journalctl -u rke2-agent   # rke2-server on the controlplanes
 ```
+
+Delete the `node-debugger-*` pod afterwards.

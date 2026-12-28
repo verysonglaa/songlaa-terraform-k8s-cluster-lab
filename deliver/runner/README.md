@@ -23,6 +23,8 @@ terraform output ssh_config            # add to ~/.ssh/config
 terraform output -raw code_server_password
 ```
 
+A new runner reuses the Let's Encrypt certificate of the previous one if `~/.config/songlaa/certs/runner-letsencrypt.tgz` exists (`deliver/backup-certs.sh`).
+
 cloud-init takes about 2 minutes. Its log is `/var/log/runner-setup.log`, and `/var/lib/runner-setup.done` exists once it has finished. Changes to `cloudinit.yaml` only take effect after a rebuild: `terraform apply -replace=hcloud_server.runner`. A rebuild wipes the runner.
 
 ## Access
