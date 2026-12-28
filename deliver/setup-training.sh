@@ -13,6 +13,8 @@
 #   (standard: container + Kubernetes training, security: container security + Kubernetes security;
 #    the webshell always has Docker/dind, rootless for the security training)
 #   EMAILS=<file with one trainee e-mail per line, optional> WORKERS=<n> USE_CONTEXT=y|n
+#   AI=y|n (shared LLM for the AI labs on an own node, switch the node with deliver/ai-node.sh)
+#   CONTROLPLANE_TYPE, WORKER_TYPE, AI_NODE_TYPE: other server types, e.g. when one is sold out
 # Requires ~/.config/songlaa/lab.env (TF_VAR_hcloud_api_token, TF_VAR_cloudflare_api_token,
 # TF_VAR_cloudflare_zone_id, TF_VAR_allowed_source_ips) and the SSH keys of deliver/runner.
 set -euo pipefail
@@ -22,6 +24,9 @@ LAB_ENV=${LAB_ENV:-$HOME/.config/songlaa/lab.env}
 HOST=runner.training.cluster.songlaa.com
 TEACHER_ACCOUNTS=1
 SPARE_ACCOUNTS=1
+CONTROLPLANE_TYPE=${CONTROLPLANE_TYPE:-cpx32}
+WORKER_TYPE=${WORKER_TYPE:-cpx42}
+AI_NODE_TYPE=${AI_NODE_TYPE:-cpx62}
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 step() { echo; echo "==> $*"; }
@@ -78,8 +83,20 @@ for ((i = ${#emails[@]} + 1; i <= TRAINEES; i++)); do emails+=("trainee.$(printf
 accounts=$((TEACHER_ACCOUNTS + TRAINEES + SPARE_ACCOUNTS))
 default_workers=$(((accounts + per_worker - 1) / per_worker))
 ((default_workers < 2)) && default_workers=2 # Longhorn keeps 2 replicas per volume
-ask WORKERS "Worker nodes (cpx42, about $per_worker webshells each)" "$default_workers"
+ask WORKERS "Worker nodes ($WORKER_TYPE, about $per_worker webshells each)" "$default_workers"
 [[ $WORKERS =~ ^[0-9]+$ ]] && ((WORKERS >= 2)) || die "invalid worker count: $WORKERS (minimum 2)"
+ask AI "Shared LLM for the AI labs on an own node ($AI_NODE_TYPE)? (y/n)" n
+case $AI in
+  [yY]) ai=true ai_summary="shared LLM (Ollama) on 1 AI node ($AI_NODE_TYPE), switch it with deliver/ai-node.sh on|off" ;;
+  [nN]) ai=false ai_summary="no" ;;
+  *) die "invalid answer for AI: $AI (y or n)" ;;
+esac
+
+step "Hetzner: can the server types be ordered in $location now?"
+types=("$CONTROLPLANE_TYPE" "$WORKER_TYPE")
+$ai && types+=("$AI_NODE_TYPE")
+"$ROOT/deliver/check-server-types.sh" "$location" "${types[@]}" ||
+  die "choose other types, e.g. WORKER_TYPE=<alternative> $0 (or another location)"
 
 cat <<EOF
 
@@ -87,7 +104,8 @@ Summary
   training:   $TRAINING ($container_url, $training_url), rootless Docker: $rootless
   location:   $location_name
   accounts:   $accounts (user1 teacher, $TRAINEES trainees, 1 spare)
-  cluster:    3 controlplanes (cpx32), $WORKERS workers (cpx42)
+  cluster:    3 controlplanes ($CONTROLPLANE_TYPE), $WORKERS workers ($WORKER_TYPE)
+  AI:         $ai_summary
   runner:     $HOST (nbg1)
 EOF
 read -r -p "Create everything now? This takes about 30 minutes. (y/N): " answer
@@ -98,6 +116,12 @@ step "runner: terraform apply"
 cd "$ROOT/deliver/runner"
 terraform init -input=false >/dev/null
 old_id=$(terraform state show -no-color hcloud_server.runner 2>/dev/null | sed -n 's/^ *id *= *"\(.*\)"/\1/p' || true)
+if [[ -z $old_id ]]; then
+  runner_type=$(sed -n '/variable "server_type"/,/}/s/.*default *= *"\([^"]*\)".*/\1/p' variables.tf)
+  runner_location=$(sed -n '/variable "location"/,/}/s/.*default *= *"\([^"]*\)".*/\1/p' variables.tf)
+  "$ROOT/deliver/check-server-types.sh" "$runner_location" "$runner_type" ||
+    die "the runner type cannot be ordered, set server_type/location in deliver/runner/variables.tf"
+fi
 terraform apply -input=false -auto-approve >/dev/null
 runner_ip=$(terraform output -raw ipv4)
 new_id=$(terraform state show -no-color hcloud_server.runner | sed -n 's/^ *id *= *"\(.*\)"/\1/p')
@@ -139,6 +163,11 @@ networkzone                 = "$networkzone"
 dind-enabled                = true
 dind-rootless               = $rootless
 dind-persistence-enabled    = true
+controlplane_type           = "$CONTROLPLANE_TYPE"
+worker_type                 = "$WORKER_TYPE"
+ai_enabled                  = $ai
+ai_node                     = $ai
+ai_node_type                = "$AI_NODE_TYPE"
 EOF
 printf '%s\n' "${emails[@]}" | rssh 'umask 077 && cat > ~/lab/deliver/deploy/scripts-4-student-communication/emails.txt'
 

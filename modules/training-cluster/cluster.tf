@@ -159,6 +159,76 @@ resource "hcloud_server" "worker" {
     lb_address = hcloud_load_balancer_network.lb.ip,
 
     rootless_userns = var.webshell-settings.dind-rootless,
+
+    node_labels = [],
+    node_taints = [],
   })
+}
+
+// AI node: runs only the shared LLM (Ollama) and the trainees' own models of the AI lab
+resource "hcloud_server" "ai" {
+  count = var.ai.enabled && var.ai.node ? 1 : 0
+
+  depends_on = [
+    hcloud_network_subnet.subnet
+  ]
+
+  lifecycle {
+    ignore_changes = [user_data]
+  }
+
+  name        = "${var.cluster_name}-ai-0"
+  location    = var.location
+  image       = var.node_image_type
+  server_type = var.ai.node_type
+
+  labels = {
+    cluster : var.cluster_name,
+    ai : "true"
+  }
+
+  network {
+    network_id = hcloud_network.network.id
+    alias_ips  = []
+  }
+
+  ssh_keys = [hcloud_ssh_key.terraform.name]
+
+  user_data = templatefile("${path.module}/manifests/cloudinit-worker.yaml", {
+    rke2_version        = var.rke2_version,
+    rke2_cluster_secret = random_password.rke2_cluster_secret.result,
+
+    extra_ssh_keys = var.extra_ssh_keys,
+
+    lb_address = hcloud_load_balancer_network.lb.ip,
+
+    rootless_userns = false,
+
+    node_labels = ["${local.ai_node_key}=true"],
+    node_taints = ["${local.ai_node_key}=true:NoSchedule"],
+  })
+}
+
+resource "null_resource" "cleanup-ai-node-before-destroy" {
+  count = length(hcloud_server.ai)
+
+  triggers = {
+    kubeconfig = base64encode(local.kubeconfig_raw)
+    nodename   = hcloud_server.ai[count.index].name
+  }
+  provisioner "local-exec" {
+    when        = destroy
+    command     = <<EOH
+KC=$(mktemp); trap 'rm -f "$KC"' EXIT
+echo "$KUBECONFIG" | base64 --decode > "$KC"
+timeout 60 kubectl --kubeconfig "$KC" --request-timeout=20s cordon "$NODENAME" || true
+timeout 60 kubectl --kubeconfig "$KC" --request-timeout=20s delete node "$NODENAME" --wait=false || true
+EOH
+    interpreter = ["/bin/bash", "-c"]
+    environment = {
+      KUBECONFIG = self.triggers.kubeconfig
+      NODENAME   = self.triggers.nodename
+    }
+  }
 }
 

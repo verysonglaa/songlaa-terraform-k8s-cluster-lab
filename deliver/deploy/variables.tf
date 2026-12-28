@@ -95,3 +95,21 @@ variable "wildcard_tls_backup" {
   sensitive   = true
   description = "JSON backup of the wildcard certificate secret, set by deploy.sh (TF_VAR_wildcard_tls_backup)"
 }
+
+variable "ai_enabled" {
+  type        = bool
+  default     = false
+  description = "shared LLM (Ollama) for the AI labs and its configuration in the webshells"
+}
+
+variable "ai_node" {
+  type        = bool
+  default     = true
+  description = "AI node of the shared LLM (with ai_enabled), set to false to delete it while it is not needed"
+}
+
+variable "ai_node_type" {
+  type        = string
+  default     = "cpx62" # 16 vCPU/32 GB, available in sin and nbg1
+  description = "machine type of the AI node"
+}

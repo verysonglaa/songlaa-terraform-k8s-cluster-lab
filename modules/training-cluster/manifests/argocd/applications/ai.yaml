@@ -1,0 +1,18 @@
+applications:
+  ai:
+    project: default
+    annotations:
+      argocd.argoproj.io/sync-wave: "6"
+    source:
+      repoURL: https://github.com/verysonglaa/songlaa-terraform-k8s-cluster-lab
+      targetRevision: HEAD
+      path: deploy/ai/base
+    destination:
+      server: https://kubernetes.default.svc
+      namespace: ai
+    syncPolicy:
+      automated:
+        prune: true
+        selfHeal: true
+      syncOptions:
+      - CreateNamespace=true

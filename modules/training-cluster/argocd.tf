@@ -102,6 +102,20 @@ resource "helm_release" "argocd-applications" {
 
 
 
+# shared LLM for the AI labs (deploy/ai), only in trainings with AI
+resource "helm_release" "argocd-ai" {
+  count      = var.ai.enabled ? 1 : 0
+  name       = "argocd-ai"
+  repository = "https://argoproj.github.io/argo-helm"
+  chart      = "argocd-apps"
+  namespace  = kubernetes_namespace_v1.argocd.metadata.0.name
+  version    = "2.0.10"
+
+  depends_on = [helm_release.argocd-applications]
+
+  values = [file("${path.module}/manifests/argocd/applications/ai.yaml")]
+}
+
 resource "null_resource" "cleanup-before-destroy" {
 
   depends_on = [

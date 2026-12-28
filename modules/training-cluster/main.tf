@@ -23,6 +23,8 @@ locals {
   vms-enabled            = var.user-vms-enabled ? 1 : 0
   vms-unattached-enabled = var.user-vms-unattached-enabled ? 1 : 0
   hasWorker              = var.worker_count > 0 ? 1 : 0
+  # label and taint of the AI node, the shared LLM and the trainees' models of the AI lab select it
+  ai_node_key = "songlaa.com/ai"
 }
 
 resource "random_password" "rke2_cluster_secret" {

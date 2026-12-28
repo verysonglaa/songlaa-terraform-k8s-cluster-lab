@@ -67,6 +67,7 @@ resource "helm_release" "appset-trainee-webshell" {
         dind_resources = var.webshell-settings.dind_resources
         ide_resources  = var.webshell-settings.ide_resources
         version        = var.webshell-settings.version
+        ai-enabled     = var.ai.enabled
     }),
   ]
 

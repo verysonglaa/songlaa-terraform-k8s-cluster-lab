@@ -1,0 +1,116 @@
+# Shared LLM for the AI labs: Ollama with a small model on the AI node (label/taint songlaa.com/ai).
+# The model lives in an emptyDir: the node is deleted while it is not needed (deliver/ai-node.sh),
+# a new node downloads it again.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  labels:
+    app.kubernetes.io/name: ollama
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ollama
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ollama
+    spec:
+      nodeSelector:
+        songlaa.com/ai: "true"
+      tolerations:
+      - key: songlaa.com/ai
+        operator: Equal
+        value: "true"
+        effect: NoSchedule
+      initContainers:
+      - name: pull-model
+        image: ollama/ollama:0.40.26
+        command:
+        - sh
+        - -c
+        - |
+          ollama serve & pid=$!
+          until ollama list >/dev/null 2>&1; do sleep 1; done
+          ollama pull "$MODEL"
+          kill $pid
+        env:
+        - name: MODEL
+          value: qwen2.5:3b
+        volumeMounts:
+        - name: models
+          mountPath: /root/.ollama
+      containers:
+      - name: ollama
+        image: ollama/ollama:0.40.26
+        env:
+        - name: MODEL
+          value: qwen2.5:3b
+        - name: OLLAMA_KEEP_ALIVE # keep the model in memory
+          value: "-1"
+        - name: OLLAMA_NUM_PARALLEL # requests answered at the same time, the others wait
+          value: "4"
+        - name: OLLAMA_CONTEXT_LENGTH
+          value: "8192"
+        ports:
+        - name: http
+          containerPort: 11434
+        lifecycle:
+          postStart:
+            exec:
+              # load the model before the pod is ready, the first trainee does not wait for it
+              command: ["sh", "-c", "sleep 3; ollama run \"$MODEL\" 'Say OK' >/dev/null 2>&1 || true"]
+        readinessProbe:
+          httpGet:
+            path: /api/tags
+            port: http
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: "4"
+            memory: 6Gi
+          limits:
+            memory: 16Gi
+        volumeMounts:
+        - name: models
+          mountPath: /root/.ollama
+      volumes:
+      - name: models
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  labels:
+    app.kubernetes.io/name: ollama
+spec:
+  selector:
+    app.kubernetes.io/name: ollama
+  ports:
+  - name: http
+    port: 11434
+    targetPort: http
+---
+# only the trainee namespaces (label user) and the namespace itself reach the LLM
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ollama
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ollama
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchExpressions:
+        - key: user
+          operator: Exists
+    - podSelector: {}
+    ports:
+    - port: 11434

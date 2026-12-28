@@ -61,8 +61,15 @@ module "training-cluster" {
   # RBAC in Webshell
   webshell-rbac-enabled = true
 
+  # shared LLM for the AI labs
+  ai = {
+    enabled   = var.ai_enabled
+    node      = var.ai_node
+    node_type = var.ai_node_type
+  }
+
   webshell-settings = {
-    version                  = "0.6.1"
+    version                  = "0.7.0"
     dind-enabled             = var.dind-enabled
     dind-image-tag           = "29.10.2-dind${var.dind-rootless ? "-rootless" : ""}"
     dind-rootless            = var.dind-rootless

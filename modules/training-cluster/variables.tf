@@ -199,7 +199,7 @@ variable "webshell-settings" {
   })
 
   default = {
-    version                  = "0.6.1"
+    version                  = "0.7.0"
     dind-enabled             = true
     dind-image-tag           = "29.10.2-dind-rootless"
     ide-persistence-enabled  = true
@@ -244,4 +244,14 @@ variable "wildcard_tls_backup" {
   default     = ""
   sensitive   = true
   description = "JSON backup of the songlaa-wildcard secret (kubectl get secret -o json). If set, the secret is restored before cert-manager starts, so no new Let's Encrypt certificate is requested."
+}
+
+variable "ai" {
+  description = "Shared LLM (Ollama, namespace ai) for the AI labs: enabled deploys it and configures the webshells, node creates the AI node (delete it with node = false while it is not needed)"
+  type = object({
+    enabled   = optional(bool, false)
+    node      = optional(bool, true)
+    node_type = optional(string, "cpx62")
+  })
+  default = {}
 }
