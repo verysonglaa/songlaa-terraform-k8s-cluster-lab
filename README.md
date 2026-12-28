@@ -90,6 +90,18 @@ The welcome page ([songlaa/welcome-training-app](https://github.com/songlaa/welc
 
 [songlaa/viking-progress](https://github.com/songlaa/viking-progress) at `https://viking.training.cluster.songlaa.com` shows every trainee a viking boat (container training) and a house on an island (Kubernetes training) that grow with the finished labs. The teacher overview `/teacher` shows all trainees and how many finished each lab. The app checks the dind daemon (`docker ps`, `images`, `volumes`) and the trainee namespaces every minute; trainees can choose names and colors in the ConfigMap `viking` (ConfigMap lab).
 
+### Shared LLM (AI labs)
+
+Trainings set up with `AI=y` get [Ollama](https://ollama.com/) with `qwen2.5:3b` in the namespace `ai` (`deploy/ai`), on an own node with the label and taint `songlaa.com/ai=true` (cpx62, 16 vCPU / 32 GB). Only the trainee namespaces reach it (NetworkPolicy), there is no Ingress and no external API key. The webshells get `OLLAMA_HOST`, `OPENAI_BASE_URL` and `OPENAI_API_KEY` for k8sgpt, kubectl-ai and OpenAI compatible clients. In the AI lab (Kubernetes training, Ecosystem) the trainees also run an own small model on the AI node (toleration).
+
+Hetzner bills stopped servers too, so the node is deleted while it is not needed and created again before the AI lab (about 3 minutes, the model is downloaded again; the rest of the cluster keeps running):
+
+```bash
+deliver/ai-node.sh off      # on|off|status, laptop
+```
+
+Measured on cpx62: one answer of the 3B model takes 1-2 s; 15 trainees asking at the same time for long answers (about 450 tokens) wait 20-70 s, the node generates about 90 tokens/s in total. Ollama answers 4 requests at the same time (`OLLAMA_NUM_PARALLEL`), more do not increase the throughput on CPUs.
+
 ## Usage
 
 Terraform does not need SSH access to the nodes. It generates the cluster CAs itself (`modules/training-cluster/pki.tf`), and RKE2 picks them up on first boot. Terraform then builds the admin kubeconfig from them. The Kubernetes API is reachable on `https://api.training.cluster.songlaa.com:443` (and `:6443`).
@@ -115,14 +127,16 @@ Terraform runs on the [runner VM](deliver/runner/README.md) (reachable on 443 on
 deliver/setup-training.sh
 ```
 
-The script asks for the number of trainees, the location (`sin` or `de`), the training (`standard`, the default: container and Kubernetes training; `security`: container security and Kubernetes security, Docker in the webshell runs rootless for the whole environment) and optionally a file with the trainee e-mails (otherwise placeholder names). It suggests the number of workers, then:
+The script asks for the number of trainees, the location (`sin` or `de`), the training (`standard`, the default: container and Kubernetes training; `security`: container security and Kubernetes security, Docker in the webshell runs rootless for the whole environment) optionally a file with the trainee e-mails (otherwise placeholder names) and whether the shared LLM for the AI labs is needed. It suggests the number of workers, then:
 
 * creates or updates the runner and copies `lab.env` to it
 * writes `prod.tfvars` and `emails.txt` on the runner and runs `deploy.sh` there (about 30 minutes)
 * copies the account files to `deliver/deploy/current_instance/` and adds the kubectl context `songlaa-training`
 * writes and prints `current_instance/summary.md`: accounts with passwords, websites, runner password, Argo CD admin password, Headlamp token and how to reach the teacher area of the training site (Cloudflare Access, trainer e-mail)
 
-Answers can be preset as env vars (`TRAINEES`, `LOCATION`, `TRAINING`, `EMAILS`, `WORKERS`, `USE_CONTEXT`). The next two sections describe the individual steps.
+Answers can be preset as env vars (`TRAINEES`, `LOCATION`, `TRAINING`, `EMAILS`, `WORKERS`, `AI`, `USE_CONTEXT`). The next two sections describe the individual steps.
+
+Before it starts, the script checks with the Hetzner API that the server types can be ordered in the location right now (`deliver/check-server-types.sh`, Hetzner Cloud cannot reserve capacity). If one is sold out, it stops and suggests alternatives: rerun with e.g. `WORKER_TYPE=cpx52` (also `CONTROLPLANE_TYPE`, `AI_NODE_TYPE`) or another location. Set up the cluster a few hours before the training, so there is time for a plan B.
 
 ### Per training: on the runner
 
