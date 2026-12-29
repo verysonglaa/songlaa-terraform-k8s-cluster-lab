@@ -54,7 +54,7 @@ module "student-vms-unattached" {
   source = "../../../modules/training-cluster/modules/student-vms"
 
   count-students        = var.count-students
-  student-passwords     = random_password.student-passwords
+  student-passwords     = [for p in random_password.student-passwords : { result = p.result, bcrypt_hash = p.bcrypt_hash }]
   studentname-prefix    = var.studentname-prefix
   enable_password_login = var.enable_password_login
 

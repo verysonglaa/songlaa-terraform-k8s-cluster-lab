@@ -17,7 +17,7 @@ output "argocd-url" {
 }
 
 output "student-passwords" {
-  value     = random_password.student-passwords
+  value     = [for p in local.student_passwords : { result = p.result }]
   sensitive = true
 }
 

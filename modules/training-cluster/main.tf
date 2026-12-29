@@ -41,13 +41,18 @@ resource "random_password" "student-passwords" {
   count = var.count-students
 }
 
+# Only the needed attributes: passing the whole resources triggers the deprecation warning of "number"
+locals {
+  student_passwords = [for p in random_password.student-passwords : { result = p.result, bcrypt_hash = p.bcrypt_hash }]
+}
+
 module "student-vms" {
   source = "./modules/student-vms"
 
   cluster_name = var.cluster_name
 
   count-students     = var.count-students
-  student-passwords  = random_password.student-passwords
+  student-passwords  = local.student_passwords
   studentname-prefix = var.studentname-prefix
 
   location  = var.location
@@ -63,7 +68,7 @@ module "student-vms-unattached" {
   cluster_name = var.cluster_name
 
   count-students     = var.user-vms-unattached-count
-  student-passwords  = random_password.student-passwords
+  student-passwords  = local.student_passwords
   studentname-prefix = var.studentname-prefix
 
   count     = local.vms-unattached-enabled
