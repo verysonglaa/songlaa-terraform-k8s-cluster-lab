@@ -22,6 +22,9 @@ for arg in "$@"; do
   esac
 done
 for bin in kubectl jq ssh openssl; do command -v $bin >/dev/null || { echo "$bin not installed" >&2; exit 1; }; done
+# shellcheck source=SCRIPTDIR/../lib/ssh-agent.sh
+. "$(dirname "$0")/../lib/ssh-agent.sh"
+$REMOVE || ensure_ssh_agent "" "$@"
 
 remove_entries() {
   [[ -f $TARGET ]] || return 0

@@ -8,6 +8,9 @@ KEY=${1:-$HOME/.ssh/songlaa_runner_agent}
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 # RUNNER_IP bypasses local DNS (e.g. stale negative cache right after a rebuild); SNI stays the hostname.
 CONNECT=${RUNNER_IP:-$HOST}
+# shellcheck source=SCRIPTDIR/../lib/ssh-agent.sh
+. "$(dirname "$0")/../lib/ssh-agent.sh"
+ensure_ssh_agent "$KEY" "$@"
 
 rsync -az --delete \
   --exclude .git --exclude '.terraform/' --exclude '.terraform.lock.hcl' \

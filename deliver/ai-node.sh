@@ -16,6 +16,9 @@ TARGETS="-target=module.training-cluster.hcloud_server.ai -target=module.trainin
 die() { echo "ERROR: $*" >&2; exit 1; }
 action=${1:-}
 [[ $action =~ ^(on|off|status)$ ]] || die "usage: $0 on|off|status"
+# shellcheck source=lib/ssh-agent.sh
+. "$ROOT/deliver/lib/ssh-agent.sh"
+ensure_ssh_agent "" "$@"
 
 ssh_opts=(-o "ProxyCommand=openssl s_client -quiet -verify_return_error -alpn ssh -servername $HOST -connect $CONNECT:443 2>/dev/null"
   -o ServerAliveInterval=30 -o ConnectTimeout=15)

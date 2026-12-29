@@ -9,6 +9,9 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=lib/ssh-agent.sh
+. "$ROOT/deliver/lib/ssh-agent.sh"
+ensure_ssh_agent "" "$@"
 LAB_ENV=${LAB_ENV:-$HOME/.config/songlaa/lab.env}
 HOST=runner.training.cluster.songlaa.com
 KEEP_RUNNER=false

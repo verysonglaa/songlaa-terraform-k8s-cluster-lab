@@ -11,6 +11,9 @@ set -euo pipefail
 HOST=runner.training.cluster.songlaa.com
 CONNECT=${RUNNER_IP:-$HOST}
 CERT_DIR=${CERT_DIR:-$HOME/.config/songlaa/certs}
+# shellcheck source=lib/ssh-agent.sh
+. "$(dirname "$0")/lib/ssh-agent.sh"
+ensure_ssh_agent "" "$@"
 
 ssh_opts=(-o "ProxyCommand=openssl s_client -quiet -verify_return_error -alpn ssh -servername $HOST -connect $CONNECT:443 2>/dev/null"
   -o ConnectTimeout=15)

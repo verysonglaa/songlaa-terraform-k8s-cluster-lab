@@ -136,6 +136,15 @@ The script asks for the number of trainees, the location (`sin` or `de`), the tr
 
 Answers can be preset as env vars (`TRAINEES`, `LOCATION`, `TRAINING`, `EMAILS`, `WORKERS`, `AI`, `USE_CONTEXT`). The next two sections describe the individual steps.
 
+The script and its helpers open a new SSH connection to the runner for every step (and every 20 s while it waits for cloud-init), about 15-25 in total. If the key has a passphrase, the scripts load it into an ssh-agent once (`ssh-add -t 2h`, `deliver/lib/ssh-agent.sh`), so you enter the passphrase only once per run. The key is `RUNNER_KEY` or `~/.ssh/id_ed25519`. Without a running agent the script starts its own, which ends with the script. To enter the passphrase only once for several runs, load the key yourself:
+
+```bash
+eval "$(ssh-agent -s)"            # only if no agent is running
+ssh-add -t 2h ~/.ssh/<your key>   # the key of the runner, see deliver/runner/README.md
+```
+
+The same applies to `teardown-training.sh`, `ai-node.sh`, `backup-certs.sh`, `fetch-accounts.sh`, `kubeconfig.sh` and `sync.sh`.
+
 Before it starts, the script checks with the Hetzner API that the server types can be ordered in the location right now (`deliver/check-server-types.sh`, Hetzner Cloud cannot reserve capacity). If one is sold out, it stops and suggests alternatives: rerun with e.g. `WORKER_TYPE=cpx52` (also `CONTROLPLANE_TYPE`, `AI_NODE_TYPE`) or another location. Set up the cluster a few hours before the training, so there is time for a plan B.
 
 ### Per training: on the runner

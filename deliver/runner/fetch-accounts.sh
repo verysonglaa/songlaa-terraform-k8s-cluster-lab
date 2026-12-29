@@ -11,6 +11,9 @@ HOST=runner.training.cluster.songlaa.com
 CONNECT=${RUNNER_IP:-$HOST}
 DEST=${DEST:-$(cd "$(dirname "$0")/../deploy" && pwd)/current_instance}
 for bin in ssh openssl tar; do command -v $bin >/dev/null || { echo "$bin not installed" >&2; exit 1; }; done
+# shellcheck source=SCRIPTDIR/../lib/ssh-agent.sh
+. "$(dirname "$0")/../lib/ssh-agent.sh"
+ensure_ssh_agent "" "$@"
 
 ssh_opts=(-o "ProxyCommand=openssl s_client -quiet -verify_return_error -alpn ssh -servername $HOST -connect $CONNECT:443 2>/dev/null")
 [[ -n ${RUNNER_KEY:-} ]] && ssh_opts+=(-i "$RUNNER_KEY" -o IdentitiesOnly=yes)
