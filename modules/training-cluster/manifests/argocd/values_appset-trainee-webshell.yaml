@@ -44,7 +44,6 @@ applicationsets:
                 tls:
                 - hosts:
                   - {{traineename}}.${cluster_name}.${cluster_domain}
-                  secretName: songlaa-wildcard
               ide:
                 %{~ if ai-enabled ~}
                 # shared LLM (deploy/ai) for k8sgpt, kubectl-ai and OpenAI compatible clients

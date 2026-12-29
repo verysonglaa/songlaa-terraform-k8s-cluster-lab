@@ -3,7 +3,6 @@ apiVersion: v1
 kind: Namespace
 metadata:
   labels:
-    certificate-wildcard: "true"
     kubernetes.io/metadata.name: {{ .Values.user }}
     user: {{ .Values.user }}
   name: {{ .Values.user }}
@@ -12,7 +11,6 @@ apiVersion: v1
 kind: Namespace
 metadata:
   labels:
-    certificate-wildcard: "true"
     kubernetes.io/metadata.name: {{ .Values.user }}-quota
     user: {{ .Values.user }}
   name: {{ .Values.user }}-quota
@@ -21,7 +19,6 @@ apiVersion: v1
 kind: Namespace
 metadata:
   labels:
-    certificate-wildcard: "true"
     kubernetes.io/metadata.name: {{ .Values.user }}-monitoring
     user: {{ .Values.user }}
   name: {{ .Values.user }}-monitoring
@@ -30,7 +27,6 @@ apiVersion: v1
 kind: Namespace
 metadata:
   labels:
-    certificate-wildcard: "true"
     kubernetes.io/metadata.name: {{ .Values.user }}-psa
     user: {{ .Values.user }}
     pod-security.kubernetes.io/enforce: restricted

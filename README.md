@@ -29,7 +29,7 @@ Deploys the platform components and the trainee environments. There is only the 
 
 ### external-dns and cert-manager
 
-[external-dns](https://github.com/kubernetes-sigs/external-dns) creates the DNS records in Cloudflare. [cert-manager](https://cert-manager.io/) issues the wildcard certificate `*.training.cluster.songlaa.com` from Let's Encrypt with a Cloudflare DNS-01 challenge (`ClusterIssuer` `letsencrypt-prod-songlaa`). Kyverno copies the certificate into every namespace labeled `certificate-wildcard=true`.
+[external-dns](https://github.com/kubernetes-sigs/external-dns) creates the DNS records in Cloudflare. [cert-manager](https://cert-manager.io/) issues the wildcard certificate `*.training.cluster.songlaa.com` from Let's Encrypt with a Cloudflare DNS-01 challenge (`ClusterIssuer` `letsencrypt-prod-songlaa`). Kyverno copies the certificate only into explicitly labeled platform namespaces (`certificate-wildcard=true`); trainee namespaces do not receive the wildcard private key.
 
 ### Hetzner Cloud Controller Manager
 
@@ -37,7 +37,7 @@ The [Hetzner Cloud Controller Manager](https://github.com/hetznercloud/hcloud-cl
 
 ### Ingress: HAProxy
 
-[haproxy-ingress](https://haproxy-ingress.github.io) is the only ingress controller and `haproxy` the default IngressClass. It also implements the [Gateway API](https://haproxy-ingress.github.io/docs/configuration/gateway-api/) (GatewayClass `haproxy`; Gateway and HTTPRoute, without filters and without status), trainees may manage Gateways and HTTPRoutes in their namespaces.
+[haproxy-ingress](https://haproxy-ingress.github.io) is the only ingress controller and `haproxy` the default IngressClass. It also implements the [Gateway API](https://haproxy-ingress.github.io/docs/configuration/gateway-api/) (GatewayClass `haproxy`; Gateway and HTTPRoute, without filters and without status). Platform administrators manage Gateways and their TLS certificates; trainees use Ingress for the routing exercises.
 
 ### Storage: Longhorn
 
